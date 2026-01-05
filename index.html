@@ -10,10 +10,12 @@
     <div class="container">
         <h1>Task Master</h1>
         <div class="add-task">
-            <input type="text" id="taskInput" placeholder="Enter a new task...">
-            <button id="addBtn">Add Task</button>
+            <label for="taskInput" class="sr-only">New task</label>
+            <input type="text" id="taskInput" aria-label="Enter a new task" placeholder="Enter a new task...">
+            <button id="addBtn" aria-describedby="taskInput">Add Task</button>
         </div>
-        <ul id="taskList"></ul>
+        <div id="announcements" aria-live="polite" aria-atomic="true" class="sr-only"></div>
+        <ul id="taskList" role="list" aria-label="Task list"></ul>
     </div>
     <script src="script.js"></script>
 </body>

@@ -1,21 +1,54 @@
 const taskInput = document.getElementById('taskInput');
 const addBtn = document.getElementById('addBtn');
 const taskList = document.getElementById('taskList');
+const announcements = document.getElementById('announcements');
 
 // Load tasks from localStorage
 let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
 
+function announceToScreenReader(message) {
+    announcements.textContent = message;
+    setTimeout(() => {
+        announcements.textContent = '';
+    }, 1000);
+}
+
 function renderTasks() {
     taskList.innerHTML = '';
-    tasks.forEach((task, index) => {
+    if (tasks.length === 0) {
         const li = document.createElement('li');
-        li.className = 'task-item';
-        li.innerHTML = `
-            <span>${task}</span>
-            <button class="delete-btn" onclick="deleteTask(${index})">Delete</button>
-        `;
+        li.className = 'empty-state';
+        li.textContent = 'No tasks yet. Add a task above.';
+        li.setAttribute('aria-label', 'No tasks in list');
         taskList.appendChild(li);
-    });
+    } else {
+        tasks.forEach((task, index) => {
+            const li = document.createElement('li');
+            li.className = 'task-item';
+            li.setAttribute('role', 'listitem');
+            
+            const taskSpan = document.createElement('span');
+            taskSpan.textContent = task;
+            taskSpan.className = 'task-text';
+            
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'delete-btn';
+            deleteBtn.textContent = 'Delete';
+            deleteBtn.setAttribute('aria-label', `Delete task: ${task}`);
+            deleteBtn.setAttribute('tabindex', '0');
+            deleteBtn.addEventListener('click', () => deleteTask(index));
+            deleteBtn.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    deleteTask(index);
+                }
+            });
+            
+            li.appendChild(taskSpan);
+            li.appendChild(deleteBtn);
+            taskList.appendChild(li);
+        });
+    }
 }
 
 function addTask() {
@@ -25,18 +58,39 @@ function addTask() {
         localStorage.setItem('tasks', JSON.stringify(tasks));
         taskInput.value = '';
         renderTasks();
+        announceToScreenReader(`Task added: ${task}. Total tasks: ${tasks.length}`);
+        taskInput.focus();
+    } else {
+        announceToScreenReader('Please enter a task');
+        taskInput.focus();
     }
 }
 
 function deleteTask(index) {
+    const deletedTask = tasks[index];
     tasks.splice(index, 1);
     localStorage.setItem('tasks', JSON.stringify(tasks));
     renderTasks();
+    announceToScreenReader(`Task deleted: ${deletedTask}. ${tasks.length} tasks remaining`);
 }
 
 addBtn.addEventListener('click', addTask);
+addBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        addTask();
+    }
+});
+
 taskInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') addTask();
+});
+
+// Focus management
+taskInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' && !e.shiftKey) {
+        // Allow natural tab flow
+    }
 });
 
 renderTasks();
