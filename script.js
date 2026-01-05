@@ -7,6 +7,9 @@ const announcements = document.getElementById('announcements');
 let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
 let currentFocus = -1;
 
+// Plants/Watering System
+let plants = JSON.parse(localStorage.getItem('plants')) || [];
+
 // Gamification System
 let gamificationData = JSON.parse(localStorage.getItem('gamificationData')) || null;
 
@@ -37,6 +40,260 @@ function initializeGamification() {
             showAnimations: true
         }
     };
+}
+
+// Watering Schedule System
+function createPlant(name, wateringFrequency = 7, frequencyType = 'days') {
+    const plant = {
+        id: generateId(),
+        name: name,
+        wateringFrequency: wateringFrequency, // number of units
+        frequencyType: frequencyType, // 'days', 'weeks'
+        lastWatered: null,
+        nextDue: null,
+        wateringHistory: [],
+        streak: 0,
+        createdAt: new Date().toISOString()
+    };
+    
+    plants.push(plant);
+    savePlants();
+    return plant;
+}
+
+function generateId() {
+    return 'plant_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+}
+
+function savePlants() {
+    localStorage.setItem('plants', JSON.stringify(plants));
+}
+
+function calculateNextWateringDate(lastWatered, frequency, frequencyType) {
+    if (!lastWatered) return new Date(); // Overdue if never watered
+    
+    const lastDate = new Date(lastWatered);
+    const nextDate = new Date(lastDate);
+    
+    if (frequencyType === 'days') {
+        nextDate.setDate(lastDate.getDate() + frequency);
+    } else if (frequencyType === 'weeks') {
+        nextDate.setDate(lastDate.getDate() + (frequency * 7));
+    }
+    
+    return nextDate;
+}
+
+function logWatering(plantId, notes = '') {
+    const plant = plants.find(p => p.id === plantId);
+    if (!plant) return false;
+    
+    const now = new Date().toISOString();
+    const wateringEntry = {
+        timestamp: now,
+        notes: notes
+    };
+    
+    // Update plant record
+    plant.lastWatered = now;
+    plant.nextDue = calculateNextWateringDate(now, plant.wateringFrequency, plant.frequencyType).toISOString();
+    plant.wateringHistory.push(wateringEntry);
+    
+    // Calculate streak
+    plant.streak = calculateWateringStreak(plant);
+    
+    savePlants();
+    return true;
+}
+
+function calculateWateringStreak(plant) {
+    if (plant.wateringHistory.length === 0) return 0;
+    
+    const history = [...plant.wateringHistory].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    let streak = 1;
+    let expectedDate = new Date(history[0].timestamp);
+    
+    for (let i = 1; i < history.length; i++) {
+        const previousWatering = new Date(history[i].timestamp);
+        const expectedPrevious = new Date(expectedDate);
+        
+        if (plant.frequencyType === 'days') {
+            expectedPrevious.setDate(expectedPrevious.getDate() - plant.wateringFrequency);
+        } else if (plant.frequencyType === 'weeks') {
+            expectedPrevious.setDate(expectedPrevious.getDate() - (plant.wateringFrequency * 7));
+        }
+        
+        const daysDiff = Math.abs(Math.floor((expectedPrevious - previousWatering) / (1000 * 60 * 60 * 24)));
+        
+        if (daysDiff <= 1) { // Allow 1 day tolerance
+            streak++;
+            expectedDate = previousWatering;
+        } else {
+            break;
+        }
+    }
+    
+    return streak;
+}
+
+function getOverduePlants() {
+    const now = new Date();
+    return plants.filter(plant => {
+        if (!plant.nextDue) {
+            return true; // Never watered = overdue
+        }
+        return new Date(plant.nextDue) < now;
+    });
+}
+
+function getDaysUntilNextWatering(plant) {
+    if (!plant.nextDue) return -1; // Overdue
+    
+    const now = new Date();
+    const nextDue = new Date(plant.nextDue);
+    const diffTime = nextDue - now;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    return diffDays;
+}
+
+function getDaysOverdue(plant) {
+    if (!plant.nextDue) {
+        if (!plant.lastWatered && plant.createdAt) {
+            const createdDate = new Date(plant.createdAt);
+            const now = new Date();
+            return Math.floor((now - createdDate) / (1000 * 60 * 60 * 24));
+        }
+        return 0;
+    }
+    
+    const now = new Date();
+    const dueDate = new Date(plant.nextDue);
+    
+    if (now <= dueDate) return 0; // Not overdue
+    
+    return Math.floor((now - dueDate) / (1000 * 60 * 60 * 24));
+}
+
+function updatePlant(plantId, updates) {
+    const plantIndex = plants.findIndex(p => p.id === plantId);
+    if (plantIndex === -1) return false;
+    
+    const plant = plants[plantIndex];
+    
+    // Update properties
+    Object.keys(updates).forEach(key => {
+        if (key !== 'id' && key !== 'wateringHistory') {
+            plant[key] = updates[key];
+        }
+    });
+    
+    // Recalculate next due date if frequency changed
+    if (updates.wateringFrequency || updates.frequencyType) {
+        if (plant.lastWatered) {
+            plant.nextDue = calculateNextWateringDate(plant.lastWatered, plant.wateringFrequency, plant.frequencyType).toISOString();
+        }
+    }
+    
+    savePlants();
+    return true;
+}
+
+function deletePlant(plantId) {
+    const plantIndex = plants.findIndex(p => p.id === plantId);
+    if (plantIndex === -1) return false;
+    
+    plants.splice(plantIndex, 1);
+    savePlants();
+    return true;
+}
+
+function getWateringHistory(plantId, limit = 10) {
+    const plant = plants.find(p => p.id === plantId);
+    if (!plant) return [];
+    
+    return plant.wateringHistory
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+        .slice(0, limit);
+}
+
+function getWateringStats(plantId) {
+    const plant = plants.find(p => p.id === plantId);
+    if (!plant) return null;
+    
+    const history = plant.wateringHistory;
+    const totalWaterings = history.length;
+    
+    if (totalWaterings === 0) {
+        return {
+            totalWaterings: 0,
+            averageDaysBetween: 0,
+            longestGap: 0,
+            streak: 0,
+            consistency: 0
+        };
+    }
+    
+    // Calculate average days between waterings
+    let totalDays = 0;
+    let maxGap = 0;
+    
+    if (totalWaterings > 1) {
+        const sortedHistory = [...history].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+        
+        for (let i = 1; i < sortedHistory.length; i++) {
+            const daysBetween = Math.floor(
+                (new Date(sortedHistory[i].timestamp) - new Date(sortedHistory[i-1].timestamp)) / (1000 * 60 * 60 * 24)
+            );
+            totalDays += daysBetween;
+            maxGap = Math.max(maxGap, daysBetween);
+        }
+    }
+    
+    const averageDaysBetween = totalWaterings > 1 ? totalDays / (totalWaterings - 1) : 0;
+    
+    // Calculate consistency (how close to target frequency)
+    const targetFrequency = plant.frequencyType === 'weeks' ? plant.wateringFrequency * 7 : plant.wateringFrequency;
+    const consistency = averageDaysBetween > 0 ? Math.max(0, 100 - Math.abs((averageDaysBetween - targetFrequency) / targetFrequency * 100)) : 0;
+    
+    return {
+        totalWaterings,
+        averageDaysBetween: Math.round(averageDaysBetween * 10) / 10,
+        longestGap: maxGap,
+        streak: plant.streak,
+        consistency: Math.round(consistency)
+    };
+}
+
+// Utility functions for frequency display
+function getFrequencyDisplayText(frequency, frequencyType) {
+    if (frequency === 1 && frequencyType === 'days') {
+        return 'Daily';
+    } else if (frequency === 1 && frequencyType === 'weeks') {
+        return 'Weekly';
+    } else if (frequencyType === 'days') {
+        return `Every ${frequency} days`;
+    } else if (frequencyType === 'weeks') {
+        return `Every ${frequency} weeks`;
+    }
+    return `Every ${frequency} ${frequencyType}`;
+}
+
+function parseFrequencyInput(frequencyText) {
+    const text = frequencyText.toLowerCase().trim();
+    
+    if (text === 'daily') return { frequency: 1, type: 'days' };
+    if (text === 'weekly') return { frequency: 1, type: 'weeks' };
+    
+    const match = text.match(/every (\d+) (day|days|week|weeks)/);
+    if (match) {
+        const frequency = parseInt(match[1]);
+        const type = match[2].startsWith('day') ? 'days' : 'weeks';
+        return { frequency, type };
+    }
+    
+    // Default fallback
+    return { frequency: 7, type: 'days' };
 }
 
 function getGamificationData() {
@@ -552,61 +809,3 @@ function toggleAchievementsPanel() {
             <div class="achievement-card ${isUnlocked ? 'unlocked' : 'locked'}">
                 <div class="achievement-icon">${isUnlocked ? achievement.icon : '🔒'}</div>
                 <h3>${achievement.name}</h3>
-                <p>${achievement.description}</p>
-                ${!isUnlocked ? `
-                    <div class="achievement-progress">
-                        <div class="progress-bar-small">
-                            <div class="progress-fill" style="width: ${progressPercent}%"></div>
-                        </div>
-                        <div class="progress-text">${progress.current}/${progress.target}</div>
-                    </div>
-                ` : `
-                    <div class="unlocked-date">Unlocked ${new Date(data.achievements.find(a => a.id === achievement.id).unlockedAt).toLocaleDateString()}</div>
-                `}
-            </div>
-        `;
-    });
-
-    achievementsHTML += '</div>';
-    panel.innerHTML = achievementsHTML;
-    document.body.appendChild(panel);
-}
-
-// Handle global keyboard navigation
-document.addEventListener('keydown', (e) => {
-    if (e.target === taskInput || e.target === addBtn) return;
-    
-    const taskItems = document.querySelectorAll('.task-item');
-    
-    if (e.key === 'Tab' && !e.shiftKey && taskItems.length > 0) {
-        if (document.activeElement !== taskItems[taskItems.length - 1]) return;
-        // Let natural tab behavior work
-    }
-    
-    // If no task is focused and arrow keys are pressed, focus first task
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && taskItems.length > 0 && currentFocus === -1) {
-        e.preventDefault();
-        taskItems[0].focus();
-    }
-});
-
-addBtn.addEventListener('click', addTask);
-addBtn.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        addTask();
-    }
-});
-
-taskInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') addTask();
-});
-
-// Focus management
-taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
-    }
-});
-
-renderTasks();
