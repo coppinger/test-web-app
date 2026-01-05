@@ -28,14 +28,25 @@ function renderTasks() {
             li.className = 'task-item';
             li.setAttribute('role', 'listitem');
             
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = task.completed;
+            checkbox.className = 'task-checkbox';
+            checkbox.setAttribute('aria-label', `Mark task as ${task.completed ? 'incomplete' : 'complete'}: ${task.text}`);
+            checkbox.addEventListener('change', () => toggleTask(index));
+            
             const taskSpan = document.createElement('span');
-            taskSpan.textContent = task;
+            taskSpan.textContent = task.text;
             taskSpan.className = 'task-text';
+            if (task.completed) {
+                taskSpan.style.textDecoration = 'line-through';
+                taskSpan.style.opacity = '0.6';
+            }
             
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
             deleteBtn.textContent = 'Delete';
-            deleteBtn.setAttribute('aria-label', `Delete task: ${task}`);
+            deleteBtn.setAttribute('aria-label', `Delete task: ${task.text}`);
             deleteBtn.setAttribute('tabindex', '0');
             deleteBtn.addEventListener('click', () => deleteTask(index));
             deleteBtn.addEventListener('keydown', (e) => {
@@ -45,6 +56,7 @@ function renderTasks() {
                 }
             });
             
+            li.appendChild(checkbox);
             li.appendChild(taskSpan);
             li.appendChild(deleteBtn);
             taskList.appendChild(li);
@@ -74,13 +86,15 @@ function deleteTask(index) {
     currentFocus = Math.max(0, Math.min(currentFocus, tasks.length - 1));
     if (tasks.length === 0) currentFocus = -1;
     renderTasks();
-    announceToScreenReader(`Task deleted: ${deletedTask}. ${tasks.length} tasks remaining`);
+    announceToScreenReader(`Task deleted: ${deletedTask.text}. ${tasks.length} tasks remaining`);
 }
 
 function toggleTask(index) {
     tasks[index].completed = !tasks[index].completed;
     localStorage.setItem('tasks', JSON.stringify(tasks));
     renderTasks();
+    const status = tasks[index].completed ? 'completed' : 'incomplete';
+    announceToScreenReader(`Task marked as ${status}: ${tasks[index].text}`);
 }
 
 // Handle global keyboard navigation
