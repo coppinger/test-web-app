@@ -7,6 +7,220 @@ const announcements = document.getElementById('announcements');
 let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
 let currentFocus = -1;
 
+// Plant data model and localStorage management
+let plants = JSON.parse(localStorage.getItem('plants')) || [];
+
+// Plant schema and data functions
+function createPlant(plantData) {
+    const plant = {
+        id: generateId(),
+        name: plantData.name || '',
+        species: plantData.species || '',
+        location: plantData.location || '',
+        photos: plantData.photos || [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        schedules: {
+            watering: {
+                frequency: plantData.wateringFrequency || 7, // days
+                lastDate: plantData.lastWatered || null,
+                nextDate: plantData.nextWatering || null,
+                enabled: plantData.wateringEnabled || true
+            },
+            fertilizer: {
+                frequency: plantData.fertilizerFrequency || 30, // days
+                lastDate: plantData.lastFertilized || null,
+                nextDate: plantData.nextFertilizer || null,
+                enabled: plantData.fertilizerEnabled || true
+            }
+        },
+        history: {
+            watering: [], // Array of { date: ISO string, notes: string }
+            fertilizing: [], // Array of { date: ISO string, type: string, amount: string, notes: string }
+            growth: [] // Array of { date: ISO string, height: number, width: number, notes: string, photos: array }
+        },
+        notes: plantData.notes || '',
+        health: plantData.health || 'healthy', // healthy, sick, recovering, dead
+        tags: plantData.tags || [] // Array of strings for categorization
+    };
+    
+    return plant;
+}
+
+function savePlantsToStorage() {
+    localStorage.setItem('plants', JSON.stringify(plants));
+}
+
+function loadPlantsFromStorage() {
+    const storedPlants = localStorage.getItem('plants');
+    return storedPlants ? JSON.parse(storedPlants) : [];
+}
+
+function addPlant(plantData) {
+    const plant = createPlant(plantData);
+    plants.push(plant);
+    savePlantsToStorage();
+    return plant;
+}
+
+function updatePlant(plantId, updatedData) {
+    const plantIndex = plants.findIndex(p => p.id === plantId);
+    if (plantIndex === -1) return null;
+    
+    const plant = plants[plantIndex];
+    
+    // Update basic fields
+    if (updatedData.name !== undefined) plant.name = updatedData.name;
+    if (updatedData.species !== undefined) plant.species = updatedData.species;
+    if (updatedData.location !== undefined) plant.location = updatedData.location;
+    if (updatedData.notes !== undefined) plant.notes = updatedData.notes;
+    if (updatedData.health !== undefined) plant.health = updatedData.health;
+    if (updatedData.tags !== undefined) plant.tags = updatedData.tags;
+    
+    // Update photos
+    if (updatedData.photos !== undefined) {
+        plant.photos = updatedData.photos;
+    }
+    
+    // Update schedules
+    if (updatedData.schedules) {
+        if (updatedData.schedules.watering) {
+            Object.assign(plant.schedules.watering, updatedData.schedules.watering);
+        }
+        if (updatedData.schedules.fertilizer) {
+            Object.assign(plant.schedules.fertilizer, updatedData.schedules.fertilizer);
+        }
+    }
+    
+    plant.updatedAt = new Date().toISOString();
+    savePlantsToStorage();
+    return plant;
+}
+
+function deletePlant(plantId) {
+    const plantIndex = plants.findIndex(p => p.id === plantId);
+    if (plantIndex === -1) return false;
+    
+    plants.splice(plantIndex, 1);
+    savePlantsToStorage();
+    return true;
+}
+
+function getPlantById(plantId) {
+    return plants.find(p => p.id === plantId) || null;
+}
+
+function getAllPlants() {
+    return [...plants];
+}
+
+// History management functions
+function addWateringRecord(plantId, wateringData) {
+    const plant = getPlantById(plantId);
+    if (!plant) return false;
+    
+    const record = {
+        id: generateId(),
+        date: wateringData.date || new Date().toISOString(),
+        notes: wateringData.notes || '',
+        amount: wateringData.amount || null
+    };
+    
+    plant.history.watering.push(record);
+    
+    // Update last watered date and calculate next watering
+    plant.schedules.watering.lastDate = record.date;
+    if (plant.schedules.watering.enabled) {
+        const nextDate = new Date(record.date);
+        nextDate.setDate(nextDate.getDate() + plant.schedules.watering.frequency);
+        plant.schedules.watering.nextDate = nextDate.toISOString();
+    }
+    
+    plant.updatedAt = new Date().toISOString();
+    savePlantsToStorage();
+    return record;
+}
+
+function addFertilizerRecord(plantId, fertilizerData) {
+    const plant = getPlantById(plantId);
+    if (!plant) return false;
+    
+    const record = {
+        id: generateId(),
+        date: fertilizerData.date || new Date().toISOString(),
+        type: fertilizerData.type || '',
+        amount: fertilizerData.amount || '',
+        notes: fertilizerData.notes || ''
+    };
+    
+    plant.history.fertilizing.push(record);
+    
+    // Update last fertilized date and calculate next fertilizing
+    plant.schedules.fertilizer.lastDate = record.date;
+    if (plant.schedules.fertilizer.enabled) {
+        const nextDate = new Date(record.date);
+        nextDate.setDate(nextDate.getDate() + plant.schedules.fertilizer.frequency);
+        plant.schedules.fertilizer.nextDate = nextDate.toISOString();
+    }
+    
+    plant.updatedAt = new Date().toISOString();
+    savePlantsToStorage();
+    return record;
+}
+
+function addGrowthMeasurement(plantId, measurementData) {
+    const plant = getPlantById(plantId);
+    if (!plant) return false;
+    
+    const record = {
+        id: generateId(),
+        date: measurementData.date || new Date().toISOString(),
+        height: measurementData.height || null,
+        width: measurementData.width || null,
+        notes: measurementData.notes || '',
+        photos: measurementData.photos || []
+    };
+    
+    plant.history.growth.push(record);
+    plant.updatedAt = new Date().toISOString();
+    savePlantsToStorage();
+    return record;
+}
+
+// Helper functions
+function generateId() {
+    return Date.now().toString(36) + Math.random().toString(36).substr(2);
+}
+
+function getPlantsByLocation(location) {
+    return plants.filter(p => p.location.toLowerCase().includes(location.toLowerCase()));
+}
+
+function getPlantsByTag(tag) {
+    return plants.filter(p => p.tags.includes(tag));
+}
+
+function getPlantsNeedingWater() {
+    const now = new Date();
+    return plants.filter(p => {
+        if (!p.schedules.watering.enabled || !p.schedules.watering.nextDate) return false;
+        const nextWatering = new Date(p.schedules.watering.nextDate);
+        return nextWatering <= now;
+    });
+}
+
+function getPlantsNeedingFertilizer() {
+    const now = new Date();
+    return plants.filter(p => {
+        if (!p.schedules.fertilizer.enabled || !p.schedules.fertilizer.nextDate) return false;
+        const nextFertilizing = new Date(p.schedules.fertilizer.nextDate);
+        return nextFertilizing <= now;
+    });
+}
+
+// Initialize plants from localStorage on page load
+plants = loadPlantsFromStorage();
+
 // Gamification System
 let gamificationData = JSON.parse(localStorage.getItem('gamificationData')) || null;
 
@@ -603,10 +817,4 @@ taskInput.addEventListener('keypress', (e) => {
 });
 
 // Focus management
-taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
-    }
-});
-
-renderTasks();
+taskInput.addEventListener('keydown', (
