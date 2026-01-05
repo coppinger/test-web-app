@@ -8,7 +8,23 @@
 </head>
 <body>
     <div class="container">
-        <h1>Task Master</h1>
+        <div class="level-header">
+            <h1>Task Master</h1>
+            <div class="level-display">
+                <div class="level-info">
+                    <span class="level-label">Level</span>
+                    <span id="levelNumber" class="level-number">1</span>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div id="progressFill" class="progress-fill"></div>
+                    </div>
+                    <div class="xp-info">
+                        <span id="currentXP">0</span> / <span id="nextLevelXP">10</span> XP
+                    </div>
+                </div>
+            </div>
+        </div>
         <div class="add-task">
             <label for="taskInput" class="sr-only">New task</label>
             <input type="text" id="taskInput" aria-label="Enter a new task" placeholder="Enter a new task...">
@@ -16,6 +32,12 @@
         </div>
         <div id="announcements" aria-live="polite" aria-atomic="true" class="sr-only"></div>
         <ul id="taskList" role="list" aria-label="Task list"></ul>
+    </div>
+    <div id="levelUpCelebration" class="level-up-celebration">
+        <div class="celebration-content">
+            <h2>🎉 LEVEL UP! 🎉</h2>
+            <p>You've reached <span id="newLevel">2</span>!</p>
+        </div>
     </div>
     <script src="script.js"></script>
 </body>
