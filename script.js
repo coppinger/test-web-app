@@ -3,8 +3,15 @@ const addBtn = document.getElementById('addBtn');
 const taskList = document.getElementById('taskList');
 const announcements = document.getElementById('announcements');
 
-// Load tasks from localStorage
+// Load tasks from localStorage and ensure they're objects
 let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
+// Convert any string tasks to objects for backward compatibility
+tasks = tasks.map(task => {
+    if (typeof task === 'string') {
+        return { text: task, completed: false };
+    }
+    return task;
+});
 let currentFocus = -1;
 
 function announceToScreenReader(message) {
@@ -29,13 +36,13 @@ function renderTasks() {
             li.setAttribute('role', 'listitem');
             
             const taskSpan = document.createElement('span');
-            taskSpan.textContent = task;
+            taskSpan.textContent = task.text;
             taskSpan.className = 'task-text';
             
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
             deleteBtn.textContent = 'Delete';
-            deleteBtn.setAttribute('aria-label', `Delete task: ${task}`);
+            deleteBtn.setAttribute('aria-label', `Delete task: ${task.text}`);
             deleteBtn.setAttribute('tabindex', '0');
             deleteBtn.addEventListener('click', () => deleteTask(index));
             deleteBtn.addEventListener('keydown', (e) => {
@@ -53,13 +60,13 @@ function renderTasks() {
 }
 
 function addTask() {
-    const task = taskInput.value.trim();
-    if (task) {
-        tasks.push({ text: task, completed: false });
+    const taskText = taskInput.value.trim();
+    if (taskText) {
+        tasks.push({ text: taskText, completed: false });
         localStorage.setItem('tasks', JSON.stringify(tasks));
         taskInput.value = '';
         renderTasks();
-        announceToScreenReader(`Task added: ${task}. Total tasks: ${tasks.length}`);
+        announceToScreenReader(`Task added: ${taskText}. Total tasks: ${tasks.length}`);
         taskInput.focus();
     } else {
         announceToScreenReader('Please enter a task');
@@ -74,7 +81,7 @@ function deleteTask(index) {
     currentFocus = Math.max(0, Math.min(currentFocus, tasks.length - 1));
     if (tasks.length === 0) currentFocus = -1;
     renderTasks();
-    announceToScreenReader(`Task deleted: ${deletedTask}. ${tasks.length} tasks remaining`);
+    announceToScreenReader(`Task deleted: ${deletedTask.text}. ${tasks.length} tasks remaining`);
 }
 
 function toggleTask(index) {
