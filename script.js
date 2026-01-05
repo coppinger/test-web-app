@@ -6,6 +6,7 @@ const announcements = document.getElementById('announcements');
 // Load tasks from localStorage
 let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
 let currentFocus = -1;
+let editingIndex = -1;
 
 // Gamification System
 let gamificationData = JSON.parse(localStorage.getItem('gamificationData')) || null;
@@ -269,6 +270,79 @@ function announceToScreenReader(message) {
     }, 1000);
 }
 
+function startEditingTask(index) {
+    if (editingIndex !== -1) {
+        cancelEditingTask();
+    }
+    
+    editingIndex = index;
+    
+    const taskItems = document.querySelectorAll('.task-item');
+    const taskItem = taskItems[index];
+    const taskText = taskItem.querySelector('.task-text');
+    
+    // Create edit input
+    const editInput = document.createElement('input');
+    editInput.type = 'text';
+    editInput.className = 'edit-input';
+    editInput.value = tasks[index].text;
+    editInput.setAttribute('aria-label', 'Edit task');
+    
+    // Replace task text with input
+    taskText.style.display = 'none';
+    taskText.after(editInput);
+    
+    // Focus and select text
+    editInput.focus();
+    editInput.select();
+    
+    // Announce to screen reader
+    announceToScreenReader('Entered edit mode for task: ' + tasks[index].text);
+    
+    // Handle input events
+    editInput.addEventListener('keydown', handleEditKeydown);
+    editInput.addEventListener('blur', saveEditedTask);
+}
+
+function handleEditKeydown(e) {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        saveEditedTask();
+    } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelEditingTask();
+    }
+}
+
+function saveEditedTask() {
+    if (editingIndex === -1) return;
+    
+    const editInput = document.querySelector('.edit-input');
+    if (!editInput) return;
+    
+    const newText = editInput.value.trim();
+    const oldText = tasks[editingIndex].text;
+    
+    if (newText && newText !== oldText) {
+        tasks[editingIndex].text = newText;
+        localStorage.setItem('tasks', JSON.stringify(tasks));
+        announceToScreenReader(`Task updated from "${oldText}" to "${newText}"`);
+    } else {
+        announceToScreenReader('Task edit cancelled');
+    }
+    
+    editingIndex = -1;
+    renderTasks();
+}
+
+function cancelEditingTask() {
+    if (editingIndex === -1) return;
+    
+    announceToScreenReader('Task edit cancelled');
+    editingIndex = -1;
+    renderTasks();
+}
+
 function renderTasks() {
     taskList.innerHTML = '';
     if (tasks.length === 0) {
@@ -283,6 +357,7 @@ function renderTasks() {
             li.className = 'task-item';
             if (task.completed) li.classList.add('completed');
             li.setAttribute('role', 'listitem');
+            li.setAttribute('tabindex', '0');
 
             // Checkbox for completion toggle
             const checkbox = document.createElement('input');
@@ -299,6 +374,9 @@ function renderTasks() {
             label.className = 'task-text';
             label.textContent = task.text;
             if (task.completed) label.classList.add('completed');
+            
+            // Add double-click handler for editing
+            label.addEventListener('dblclick', () => startEditingTask(index));
 
             // Delete button
             const deleteBtn = document.createElement('button');
@@ -311,6 +389,32 @@ function renderTasks() {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     deleteTask(index);
+                }
+            });
+
+            // Add keyboard navigation for task items
+            li.addEventListener('keydown', (e) => {
+                if (e.key === 'e' || e.key === 'E') {
+                    e.preventDefault();
+                    startEditingTask(index);
+                } else if (e.key === ' ') {
+                    e.preventDefault();
+                    toggleTask(index);
+                } else if (e.key === 'Delete' || e.key === 'Backspace') {
+                    e.preventDefault();
+                    deleteTask(index);
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    const nextItem = li.nextElementSibling;
+                    if (nextItem && nextItem.classList.contains('task-item')) {
+                        nextItem.focus();
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    const prevItem = li.previousElementSibling;
+                    if (prevItem && prevItem.classList.contains('task-item')) {
+                        prevItem.focus();
+                    }
                 }
             });
 
@@ -574,7 +678,7 @@ function toggleAchievementsPanel() {
 
 // Handle global keyboard navigation
 document.addEventListener('keydown', (e) => {
-    if (e.target === taskInput || e.target === addBtn) return;
+    if (e.target === taskInput || e.target === addBtn || e.target.classList.contains('edit-input')) return;
     
     const taskItems = document.querySelectorAll('.task-item');
     
