@@ -3,19 +3,35 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Task Master - Simple Todo App</title>
+    <title>Plant Care Manager</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div class="container">
-        <h1>Task Master</h1>
-        <div class="add-task">
-            <label for="taskInput" class="sr-only">New task</label>
-            <input type="text" id="taskInput" aria-label="Enter a new task" placeholder="Enter a new task...">
-            <button id="addBtn" aria-describedby="taskInput">Add Task</button>
+        <h1>🌱 Plant Care Manager</h1>
+        <div class="add-plant">
+            <h2>Add New Plant</h2>
+            <form id="addPlantForm">
+                <div class="form-group">
+                    <label for="plantName">Plant Name *</label>
+                    <input type="text" id="plantName" name="plantName" required placeholder="e.g., My Spider Plant">
+                </div>
+                <div class="form-group">
+                    <label for="plantSpecies">Species *</label>
+                    <input type="text" id="plantSpecies" name="plantSpecies" required placeholder="e.g., Chlorophytum comosum">
+                </div>
+                <div class="form-group">
+                    <label for="plantLocation">Location</label>
+                    <input type="text" id="plantLocation" name="plantLocation" placeholder="e.g., Living room, Kitchen windowsill">
+                </div>
+                <button type="submit" id="addPlantBtn">Add Plant</button>
+            </form>
         </div>
         <div id="announcements" aria-live="polite" aria-atomic="true" class="sr-only"></div>
-        <ul id="taskList" role="list" aria-label="Task list"></ul>
+        <div class="plants-section">
+            <h2>My Plants</h2>
+            <div id="plantList" role="list" aria-label="Plant list"></div>
+        </div>
     </div>
     <script src="script.js"></script>
 </body>
