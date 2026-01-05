@@ -7,6 +7,447 @@ const announcements = document.getElementById('announcements');
 let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
 let currentFocus = -1;
 
+// Plant Management Data Layer
+let plantData = JSON.parse(localStorage.getItem('plantData')) || null;
+
+// Plant data schema version management
+const PLANT_SCHEMA_VERSION = 1;
+
+function initializePlantData() {
+    return {
+        version: PLANT_SCHEMA_VERSION,
+        plants: [],
+        nextId: 1,
+        createdAt: new Date().toISOString(),
+        lastModified: new Date().toISOString()
+    };
+}
+
+function getPlantData() {
+    if (!plantData) {
+        plantData = initializePlantData();
+        savePlantData();
+    }
+    
+    // Handle version migrations if needed
+    if (plantData.version < PLANT_SCHEMA_VERSION) {
+        plantData = migratePlantData(plantData);
+        savePlantData();
+    }
+    
+    return plantData;
+}
+
+function savePlantData() {
+    plantData.lastModified = new Date().toISOString();
+    localStorage.setItem('plantData', JSON.stringify(plantData));
+}
+
+function migratePlantData(data) {
+    // Future version migrations would go here
+    data.version = PLANT_SCHEMA_VERSION;
+    return data;
+}
+
+// Photo compression and validation utilities
+function compressImage(file, maxWidth = 800, maxHeight = 600, quality = 0.8) {
+    return new Promise((resolve) => {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const img = new Image();
+        
+        img.onload = () => {
+            // Calculate new dimensions
+            let { width, height } = img;
+            if (width > height) {
+                if (width > maxWidth) {
+                    height = (height * maxWidth) / width;
+                    width = maxWidth;
+                }
+            } else {
+                if (height > maxHeight) {
+                    width = (width * maxHeight) / height;
+                    height = maxHeight;
+                }
+            }
+            
+            canvas.width = width;
+            canvas.height = height;
+            
+            // Draw and compress
+            ctx.drawImage(img, 0, 0, width, height);
+            const compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+            resolve(compressedDataUrl);
+        };
+        
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function validatePhoto(file) {
+    const maxSize = 5 * 1024 * 1024; // 5MB limit
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    
+    if (file.size > maxSize) {
+        throw new Error('Photo size must be less than 5MB');
+    }
+    
+    if (!allowedTypes.includes(file.type)) {
+        throw new Error('Photo must be JPEG, PNG, or WebP format');
+    }
+    
+    return true;
+}
+
+// Plant data validation
+function validatePlantData(plantData) {
+    const errors = [];
+    
+    // Required fields
+    if (!plantData.name || typeof plantData.name !== 'string' || plantData.name.trim().length === 0) {
+        errors.push('Plant name is required and must be a non-empty string');
+    }
+    
+    if (!plantData.species || typeof plantData.species !== 'string' || plantData.species.trim().length === 0) {
+        errors.push('Plant species is required and must be a non-empty string');
+    }
+    
+    if (!plantData.location || typeof plantData.location !== 'string' || plantData.location.trim().length === 0) {
+        errors.push('Plant location is required and must be a non-empty string');
+    }
+    
+    // Optional but typed fields
+    if (plantData.photos && !Array.isArray(plantData.photos)) {
+        errors.push('Photos must be an array');
+    }
+    
+    if (plantData.wateringSchedule) {
+        if (typeof plantData.wateringSchedule !== 'object') {
+            errors.push('Watering schedule must be an object');
+        } else {
+            if (plantData.wateringSchedule.frequency && (typeof plantData.wateringSchedule.frequency !== 'number' || plantData.wateringSchedule.frequency <= 0)) {
+                errors.push('Watering frequency must be a positive number');
+            }
+            if (plantData.wateringSchedule.unit && !['days', 'weeks', 'months'].includes(plantData.wateringSchedule.unit)) {
+                errors.push('Watering unit must be "days", "weeks", or "months"');
+            }
+        }
+    }
+    
+    if (plantData.fertilizerSchedule) {
+        if (typeof plantData.fertilizerSchedule !== 'object') {
+            errors.push('Fertilizer schedule must be an object');
+        } else {
+            if (plantData.fertilizerSchedule.frequency && (typeof plantData.fertilizerSchedule.frequency !== 'number' || plantData.fertilizerSchedule.frequency <= 0)) {
+                errors.push('Fertilizer frequency must be a positive number');
+            }
+            if (plantData.fertilizerSchedule.unit && !['days', 'weeks', 'months'].includes(plantData.fertilizerSchedule.unit)) {
+                errors.push('Fertilizer unit must be "days", "weeks", or "months"');
+            }
+        }
+    }
+    
+    if (errors.length > 0) {
+        throw new Error('Validation failed: ' + errors.join(', '));
+    }
+    
+    return true;
+}
+
+function createPlantRecord(plantInput) {
+    validatePlantData(plantInput);
+    
+    const now = new Date().toISOString();
+    const data = getPlantData();
+    
+    const plant = {
+        id: data.nextId++,
+        name: plantInput.name.trim(),
+        species: plantInput.species.trim(),
+        location: plantInput.location.trim(),
+        description: plantInput.description ? plantInput.description.trim() : '',
+        photos: plantInput.photos || [],
+        wateringSchedule: plantInput.wateringSchedule || {
+            frequency: 7,
+            unit: 'days',
+            lastWatered: null,
+            nextWatering: null
+        },
+        fertilizerSchedule: plantInput.fertilizerSchedule || {
+            frequency: 4,
+            unit: 'weeks',
+            lastFertilized: null,
+            nextFertilizing: null
+        },
+        healthStatus: plantInput.healthStatus || 'healthy',
+        notes: plantInput.notes || [],
+        createdAt: now,
+        lastModified: now,
+        tags: plantInput.tags || []
+    };
+    
+    return plant;
+}
+
+// CRUD Operations
+function addPlant(plantInput) {
+    try {
+        const plant = createPlantRecord(plantInput);
+        const data = getPlantData();
+        
+        data.plants.push(plant);
+        savePlantData();
+        
+        return {
+            success: true,
+            plant: plant,
+            message: `Plant "${plant.name}" added successfully`
+        };
+    } catch (error) {
+        return {
+            success: false,
+            error: error.message,
+            message: 'Failed to add plant'
+        };
+    }
+}
+
+function updatePlant(plantId, updates) {
+    try {
+        const data = getPlantData();
+        const plantIndex = data.plants.findIndex(p => p.id === plantId);
+        
+        if (plantIndex === -1) {
+            throw new Error(`Plant with ID ${plantId} not found`);
+        }
+        
+        // Create updated plant data
+        const updatedPlant = { ...data.plants[plantIndex], ...updates };
+        updatedPlant.lastModified = new Date().toISOString();
+        
+        // Validate updated data
+        validatePlantData(updatedPlant);
+        
+        data.plants[plantIndex] = updatedPlant;
+        savePlantData();
+        
+        return {
+            success: true,
+            plant: updatedPlant,
+            message: `Plant "${updatedPlant.name}" updated successfully`
+        };
+    } catch (error) {
+        return {
+            success: false,
+            error: error.message,
+            message: 'Failed to update plant'
+        };
+    }
+}
+
+function deletePlant(plantId) {
+    try {
+        const data = getPlantData();
+        const plantIndex = data.plants.findIndex(p => p.id === plantId);
+        
+        if (plantIndex === -1) {
+            throw new Error(`Plant with ID ${plantId} not found`);
+        }
+        
+        const deletedPlant = data.plants[plantIndex];
+        data.plants.splice(plantIndex, 1);
+        savePlantData();
+        
+        return {
+            success: true,
+            plant: deletedPlant,
+            message: `Plant "${deletedPlant.name}" deleted successfully`
+        };
+    } catch (error) {
+        return {
+            success: false,
+            error: error.message,
+            message: 'Failed to delete plant'
+        };
+    }
+}
+
+function getPlants(filters = {}) {
+    try {
+        const data = getPlantData();
+        let plants = [...data.plants];
+        
+        // Apply filters
+        if (filters.location) {
+            plants = plants.filter(p => 
+                p.location.toLowerCase().includes(filters.location.toLowerCase())
+            );
+        }
+        
+        if (filters.species) {
+            plants = plants.filter(p => 
+                p.species.toLowerCase().includes(filters.species.toLowerCase())
+            );
+        }
+        
+        if (filters.healthStatus) {
+            plants = plants.filter(p => p.healthStatus === filters.healthStatus);
+        }
+        
+        if (filters.tags && filters.tags.length > 0) {
+            plants = plants.filter(p => 
+                filters.tags.some(tag => p.tags.includes(tag))
+            );
+        }
+        
+        // Apply sorting
+        if (filters.sortBy) {
+            plants.sort((a, b) => {
+                switch (filters.sortBy) {
+                    case 'name':
+                        return a.name.localeCompare(b.name);
+                    case 'species':
+                        return a.species.localeCompare(b.species);
+                    case 'location':
+                        return a.location.localeCompare(b.location);
+                    case 'createdAt':
+                        return new Date(b.createdAt) - new Date(a.createdAt);
+                    case 'lastModified':
+                        return new Date(b.lastModified) - new Date(a.lastModified);
+                    default:
+                        return 0;
+                }
+            });
+        }
+        
+        return {
+            success: true,
+            plants: plants,
+            count: plants.length,
+            message: `Retrieved ${plants.length} plants`
+        };
+    } catch (error) {
+        return {
+            success: false,
+            error: error.message,
+            plants: [],
+            count: 0,
+            message: 'Failed to retrieve plants'
+        };
+    }
+}
+
+function getPlantById(plantId) {
+    try {
+        const data = getPlantData();
+        const plant = data.plants.find(p => p.id === plantId);
+        
+        if (!plant) {
+            throw new Error(`Plant with ID ${plantId} not found`);
+        }
+        
+        return {
+            success: true,
+            plant: plant,
+            message: `Plant "${plant.name}" retrieved successfully`
+        };
+    } catch (error) {
+        return {
+            success: false,
+            error: error.message,
+            plant: null,
+            message: 'Failed to retrieve plant'
+        };
+    }
+}
+
+// Photo management functions
+async function addPhotoToPlant(plantId, photoFile) {
+    try {
+        validatePhoto(photoFile);
+        
+        const compressedPhoto = await compressImage(photoFile);
+        const photoData = {
+            id: Date.now() + Math.random().toString(36).substr(2, 9),
+            dataUrl: compressedPhoto,
+            fileName: photoFile.name,
+            fileSize: photoFile.size,
+            addedAt: new Date().toISOString(),
+            description: ''
+        };
+        
+        const plant = getPlantById(plantId);
+        if (!plant.success) {
+            throw new Error(plant.error);
+        }
+        
+        const currentPhotos = plant.plant.photos || [];
+        
+        // Limit to 10 photos per plant
+        if (currentPhotos.length >= 10) {
+            throw new Error('Maximum of 10 photos allowed per plant');
+        }
+        
+        currentPhotos.push(photoData);
+        
+        const updateResult = updatePlant(plantId, { photos: currentPhotos });
+        
+        return {
+            success: updateResult.success,
+            photo: photoData,
+            message: updateResult.success ? 'Photo added successfully' : updateResult.message,
+            error: updateResult.error
+        };
+    } catch (error) {
+        return {
+            success: false,
+            error: error.message,
+            message: 'Failed to add photo'
+        };
+    }
+}
+
+function removePhotoFromPlant(plantId, photoId) {
+    try {
+        const plant = getPlantById(plantId);
+        if (!plant.success) {
+            throw new Error(plant.error);
+        }
+        
+        const photos = plant.plant.photos || [];
+        const photoIndex = photos.findIndex(p => p.id === photoId);
+        
+        if (photoIndex === -1) {
+            throw new Error('Photo not found');
+        }
+        
+        const removedPhoto = photos[photoIndex];
+        photos.splice(photoIndex, 1);
+        
+        const updateResult = updatePlant(plantId, { photos: photos });
+        
+        return {
+            success: updateResult.success,
+            photo: removedPhoto,
+            message: updateResult.success ? 'Photo removed successfully' : updateResult.message,
+            error: updateResult.error
+        };
+    } catch (error) {
+        return {
+            success: false,
+            error: error.message,
+            message: 'Failed to remove photo'
+        };
+    }
+}
+
+// Initialize plant data on load
+getPlantData();
+
 // Gamification System
 let gamificationData = JSON.parse(localStorage.getItem('gamificationData')) || null;
 
@@ -443,170 +884,4 @@ function updateGamificationUI() {
         </div>
         <div class="level-progress">
             <div class="progress-bar">
-                <div class="progress-fill" style="width: ${progressPercent}%"></div>
-            </div>
-            <div class="progress-label">${progressXP}/${requiredXP} XP to Level ${data.level + 1}</div>
-        </div>
-    `;
-
-    // Check for streak warning
-    checkStreakWarning();
-}
-
-function checkStreakWarning() {
-    const data = getGamificationData();
-    const today = new Date().toISOString().split('T')[0];
-    const hour = new Date().getHours();
-
-    // Only show warning after 6 PM if user has a streak but no completions today
-    if (data.streak.current > 0 && data.dailyGoal.todayCount === 0 && hour >= 18) {
-        if (data.streak.lastCompletionDate !== today) {
-            showStreakWarning();
-        }
-    }
-}
-
-function showStreakWarning() {
-    const data = getGamificationData();
-    let warning = document.querySelector('.streak-warning');
-    if (!warning) {
-        warning = document.createElement('div');
-        warning.className = 'streak-warning';
-        warning.innerHTML = `
-            <span>⚠️ Your ${data.streak.current}-day streak is at risk! Complete a task today to keep it going.</span>
-            <button onclick="this.parentElement.remove()">×</button>
-        `;
-        document.querySelector('.container').insertBefore(warning, document.querySelector('.gamification-header'));
-    }
-}
-
-function showXPGainAnimation(xp, taskIndex) {
-    const taskItem = document.querySelectorAll('.task-item')[taskIndex];
-    if (!taskItem) return;
-
-    const xpLabel = document.createElement('div');
-    xpLabel.className = 'xp-gain-animation';
-    xpLabel.textContent = `+${xp} XP`;
-    taskItem.appendChild(xpLabel);
-
-    setTimeout(() => xpLabel.remove(), 1500);
-}
-
-function showLevelUpAnimation(newLevel) {
-    const levelUpDiv = document.createElement('div');
-    levelUpDiv.className = 'level-up-notification';
-    levelUpDiv.innerHTML = `
-        <div class="level-up-content">
-            <h2>🎉 Level Up!</h2>
-            <p>You've reached Level ${newLevel}!</p>
-        </div>
-    `;
-    document.body.appendChild(levelUpDiv);
-
-    setTimeout(() => levelUpDiv.remove(), 3000);
-}
-
-function showAchievementNotification(achievement) {
-    const notification = document.createElement('div');
-    notification.className = 'achievement-notification';
-    notification.innerHTML = `
-        <div class="achievement-content">
-            <div class="achievement-icon">${achievement.icon}</div>
-            <div class="achievement-info">
-                <h3>Achievement Unlocked!</h3>
-                <p><strong>${achievement.name}</strong></p>
-                <p>${achievement.description}</p>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(notification);
-
-    setTimeout(() => {
-        notification.classList.add('fade-out');
-        setTimeout(() => notification.remove(), 500);
-    }, 5000);
-}
-
-function toggleAchievementsPanel() {
-    let panel = document.querySelector('.achievements-panel');
-
-    if (panel) {
-        panel.remove();
-        return;
-    }
-
-    panel = document.createElement('div');
-    panel.className = 'achievements-panel';
-
-    const data = getGamificationData();
-    const unlockedIds = data.achievements.map(a => a.id);
-
-    let achievementsHTML = '<h2>Achievements 🏆</h2><button class="close-btn" onclick="toggleAchievementsPanel()">×</button><div class="achievements-grid">';
-
-    ACHIEVEMENTS.forEach(achievement => {
-        const isUnlocked = unlockedIds.includes(achievement.id);
-        const progress = getAchievementProgress(achievement);
-        const progressPercent = Math.min(100, (progress.current / progress.target) * 100);
-
-        achievementsHTML += `
-            <div class="achievement-card ${isUnlocked ? 'unlocked' : 'locked'}">
-                <div class="achievement-icon">${isUnlocked ? achievement.icon : '🔒'}</div>
-                <h3>${achievement.name}</h3>
-                <p>${achievement.description}</p>
-                ${!isUnlocked ? `
-                    <div class="achievement-progress">
-                        <div class="progress-bar-small">
-                            <div class="progress-fill" style="width: ${progressPercent}%"></div>
-                        </div>
-                        <div class="progress-text">${progress.current}/${progress.target}</div>
-                    </div>
-                ` : `
-                    <div class="unlocked-date">Unlocked ${new Date(data.achievements.find(a => a.id === achievement.id).unlockedAt).toLocaleDateString()}</div>
-                `}
-            </div>
-        `;
-    });
-
-    achievementsHTML += '</div>';
-    panel.innerHTML = achievementsHTML;
-    document.body.appendChild(panel);
-}
-
-// Handle global keyboard navigation
-document.addEventListener('keydown', (e) => {
-    if (e.target === taskInput || e.target === addBtn) return;
-    
-    const taskItems = document.querySelectorAll('.task-item');
-    
-    if (e.key === 'Tab' && !e.shiftKey && taskItems.length > 0) {
-        if (document.activeElement !== taskItems[taskItems.length - 1]) return;
-        // Let natural tab behavior work
-    }
-    
-    // If no task is focused and arrow keys are pressed, focus first task
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && taskItems.length > 0 && currentFocus === -1) {
-        e.preventDefault();
-        taskItems[0].focus();
-    }
-});
-
-addBtn.addEventListener('click', addTask);
-addBtn.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        addTask();
-    }
-});
-
-taskInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') addTask();
-});
-
-// Focus management
-taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
-    }
-});
-
-renderTasks();
+                <div class="progress-fill" style="width: ${
