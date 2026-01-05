@@ -610,3 +610,381 @@ taskInput.addEventListener('keydown', (e) => {
 });
 
 renderTasks();
+
+// Plant Management System
+let plants = JSON.parse(localStorage.getItem('plants')) || [];
+let currentPlant = null;
+
+// Photo Upload and Compression
+function compressImage(file, maxSizeKB = 200) {
+    return new Promise((resolve) => {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const img = new Image();
+        
+        img.onload = function() {
+            // Calculate dimensions to maintain aspect ratio
+            let { width, height } = img;
+            const maxDimension = 800;
+            
+            if (width > height && width > maxDimension) {
+                height = (height * maxDimension) / width;
+                width = maxDimension;
+            } else if (height > maxDimension) {
+                width = (width * maxDimension) / height;
+                height = maxDimension;
+            }
+            
+            canvas.width = width;
+            canvas.height = height;
+            
+            // Draw and compress
+            ctx.drawImage(img, 0, 0, width, height);
+            
+            let quality = 0.9;
+            let compressedDataUrl;
+            
+            do {
+                compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+                quality -= 0.1;
+            } while (compressedDataUrl.length > maxSizeKB * 1024 * 1.37 && quality > 0.1); // 1.37 accounts for base64 overhead
+            
+            resolve(compressedDataUrl);
+        };
+        
+        img.src = URL.createObjectURL(file);
+    });
+}
+
+function checkLocalStorageUsage() {
+    const used = new Blob(Object.values(localStorage)).size;
+    const limit = 5 * 1024 * 1024; // 5MB typical limit
+    const usagePercent = (used / limit) * 100;
+    
+    const storageWarning = document.querySelector('.storage-warning');
+    
+    if (usagePercent > 80) {
+        if (!storageWarning) {
+            const warning = document.createElement('div');
+            warning.className = 'storage-warning';
+            warning.innerHTML = `
+                <span>⚠️ Storage ${Math.round(usagePercent)}% full. Consider deleting old photos.</span>
+                <button onclick="this.parentElement.remove()">×</button>
+            `;
+            document.querySelector('.container').insertBefore(warning, document.querySelector('.gamification-header'));
+        }
+    } else if (storageWarning) {
+        storageWarning.remove();
+    }
+    
+    return { used, limit, usagePercent };
+}
+
+function initializePlantSystem() {
+    // Add plant management UI to the page
+    const container = document.querySelector('.container');
+    const plantSection = document.createElement('div');
+    plantSection.className = 'plant-section';
+    plantSection.innerHTML = `
+        <h2>My Plants 🌱</h2>
+        <div class="add-plant">
+            <input type="text" id="plantNameInput" placeholder="Enter plant name..." />
+            <button id="addPlantBtn">Add Plant</button>
+        </div>
+        <div id="plantList" class="plant-grid"></div>
+    `;
+    
+    // Insert after tasks section
+    const taskList = document.getElementById('taskList');
+    taskList.parentNode.insertBefore(plantSection, taskList.nextSibling);
+    
+    // Add event listeners
+    document.getElementById('addPlantBtn').addEventListener('click', addPlant);
+    document.getElementById('plantNameInput').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') addPlant();
+    });
+    
+    renderPlants();
+    checkLocalStorageUsage();
+}
+
+function addPlant() {
+    const nameInput = document.getElementById('plantNameInput');
+    const name = nameInput.value.trim();
+    
+    if (name) {
+        const newPlant = {
+            id: Date.now(),
+            name: name,
+            photos: [],
+            createdAt: new Date().toISOString(),
+            notes: ''
+        };
+        
+        plants.push(newPlant);
+        localStorage.setItem('plants', JSON.stringify(plants));
+        nameInput.value = '';
+        renderPlants();
+        announceToScreenReader(`Plant added: ${name}`);
+    }
+}
+
+function deletePlant(plantId) {
+    if (confirm('Are you sure you want to delete this plant and all its photos?')) {
+        plants = plants.filter(p => p.id !== plantId);
+        localStorage.setItem('plants', JSON.stringify(plants));
+        renderPlants();
+        checkLocalStorageUsage();
+        announceToScreenReader('Plant deleted');
+    }
+}
+
+function renderPlants() {
+    const plantList = document.getElementById('plantList');
+    
+    if (plants.length === 0) {
+        plantList.innerHTML = '<div class="empty-plants">No plants yet. Add your first plant above!</div>';
+        return;
+    }
+    
+    plantList.innerHTML = plants.map(plant => `
+        <div class="plant-card" data-plant-id="${plant.id}">
+            <div class="plant-header">
+                <h3>${plant.name}</h3>
+                <div class="plant-actions">
+                    <button onclick="openPlantModal(${plant.id})" class="view-btn">📷 View</button>
+                    <button onclick="deletePlant(${plant.id})" class="delete-plant-btn">🗑️</button>
+                </div>
+            </div>
+            <div class="plant-preview">
+                ${plant.photos.length > 0 ? 
+                    `<img src="${plant.photos[0].dataUrl}" alt="${plant.name} photo" />` :
+                    '<div class="no-photo">No photos yet</div>'
+                }
+                <div class="photo-count">${plant.photos.length}/10 photos</div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function openPlantModal(plantId) {
+    currentPlant = plants.find(p => p.id === plantId);
+    if (!currentPlant) return;
+    
+    const modal = document.createElement('div');
+    modal.className = 'plant-modal';
+    modal.innerHTML = `
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>${currentPlant.name}</h2>
+                <button class="close-modal" onclick="closePlantModal()">×</button>
+            </div>
+            <div class="modal-body">
+                <div class="photo-upload-section">
+                    <input type="file" id="photoInput" accept="image/*" multiple style="display: none;" />
+                    <button onclick="document.getElementById('photoInput').click()" 
+                            class="upload-btn" 
+                            ${currentPlant.photos.length >= 10 ? 'disabled' : ''}>
+                        📷 Add Photos (${currentPlant.photos.length}/10)
+                    </button>
+                    ${currentPlant.photos.length >= 10 ? '<p class="limit-warning">Maximum 10 photos reached</p>' : ''}
+                </div>
+                <div class="photo-gallery" id="photoGallery">
+                    ${renderPhotoGallery()}
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+    
+    // Add photo upload handler
+    document.getElementById('photoInput').addEventListener('change', handlePhotoUpload);
+}
+
+function closePlantModal() {
+    const modal = document.querySelector('.plant-modal');
+    if (modal) {
+        modal.remove();
+    }
+    currentPlant = null;
+}
+
+function renderPhotoGallery() {
+    if (!currentPlant || currentPlant.photos.length === 0) {
+        return '<div class="no-photos">No photos yet. Add your first photo above!</div>';
+    }
+    
+    return currentPlant.photos.map((photo, index) => `
+        <div class="photo-item" data-photo-index="${index}">
+            <img src="${photo.dataUrl}" alt="${currentPlant.name} photo ${index + 1}" 
+                 onclick="viewFullPhoto(${index})" />
+            <div class="photo-actions">
+                <button onclick="deletePhoto(${index})" class="delete-photo-btn">🗑️</button>
+            </div>
+            <div class="photo-date">${new Date(photo.timestamp).toLocaleDateString()}</div>
+        </div>
+    `).join('');
+}
+
+function handlePhotoUpload(event) {
+    const files = Array.from(event.target.files);
+    const remainingSlots = 10 - currentPlant.photos.length;
+    
+    if (files.length > remainingSlots) {
+        alert(`Can only add ${remainingSlots} more photos. Maximum is 10 per plant.`);
+        return;
+    }
+    
+    // Validate file types
+    const validFiles = files.filter(file => file.type.startsWith('image/'));
+    if (validFiles.length !== files.length) {
+        alert('Only image files are allowed.');
+        return;
+    }
+    
+    // Show loading indicator
+    const gallery = document.getElementById('photoGallery');
+    gallery.innerHTML += '<div class="upload-progress">Compressing images...</div>';
+    
+    // Process files
+    Promise.all(validFiles.map(async (file) => {
+        try {
+            const compressedDataUrl = await compressImage(file, 200);
+            return {
+                dataUrl: compressedDataUrl,
+                timestamp: new Date().toISOString(),
+                originalName: file.name,
+                size: compressedDataUrl.length
+            };
+        } catch (error) {
+            console.error('Error compressing image:', error);
+            return null;
+        }
+    })).then(photos => {
+        // Remove loading indicator
+        document.querySelector('.upload-progress')?.remove();
+        
+        // Filter out failed compressions
+        const validPhotos = photos.filter(p => p !== null);
+        
+        // Add to current plant
+        currentPlant.photos.push(...validPhotos);
+        
+        // Update storage
+        const plantIndex = plants.findIndex(p => p.id === currentPlant.id);
+        if (plantIndex !== -1) {
+            plants[plantIndex] = currentPlant;
+            localStorage.setItem('plants', JSON.stringify(plants));
+        }
+        
+        // Update UI
+        document.getElementById('photoGallery').innerHTML = renderPhotoGallery();
+        updateUploadButton();
+        renderPlants();
+        checkLocalStorageUsage();
+        
+        announceToScreenReader(`${validPhotos.length} photos added successfully`);
+    });
+    
+    // Clear input
+    event.target.value = '';
+}
+
+function updateUploadButton() {
+    const uploadBtn = document.querySelector('.upload-btn');
+    if (uploadBtn) {
+        uploadBtn.textContent = `📷 Add Photos (${currentPlant.photos.length}/10)`;
+        uploadBtn.disabled = currentPlant.photos.length >= 10;
+        
+        const limitWarning = document.querySelector('.limit-warning');
+        if (currentPlant.photos.length >= 10) {
+            if (!limitWarning) {
+                const warning = document.createElement('p');
+                warning.className = 'limit-warning';
+                warning.textContent = 'Maximum 10 photos reached';
+                uploadBtn.parentNode.appendChild(warning);
+            }
+        } else {
+            if (limitWarning) {
+                limitWarning.remove();
+            }
+        }
+    }
+}
+
+function deletePhoto(photoIndex) {
+    if (confirm('Delete this photo?')) {
+        currentPlant.photos.splice(photoIndex, 1);
+        
+        // Update storage
+        const plantIndex = plants.findIndex(p => p.id === currentPlant.id);
+        if (plantIndex !== -1) {
+            plants[plantIndex] = currentPlant;
+            localStorage.setItem('plants', JSON.stringify(plants));
+        }
+        
+        // Update UI
+        document.getElementById('photoGallery').innerHTML = renderPhotoGallery();
+        updateUploadButton();
+        renderPlants();
+        checkLocalStorageUsage();
+        
+        announceToScreenReader('Photo deleted');
+    }
+}
+
+function viewFullPhoto(photoIndex) {
+    const photo = currentPlant.photos[photoIndex];
+    if (!photo) return;
+    
+    const viewer = document.createElement('div');
+    viewer.className = 'photo-viewer';
+    viewer.innerHTML = `
+        <div class="viewer-content">
+            <button class="close-viewer" onclick="this.parentElement.parentElement.remove()">×</button>
+            <img src="${photo.dataUrl}" alt="${currentPlant.name} photo" />
+            <div class="viewer-info">
+                <p>Taken: ${new Date(photo.timestamp).toLocaleString()}</p>
+                <div class="viewer-nav">
+                    ${photoIndex > 0 ? `<button onclick="changePhoto(${photoIndex - 1})">← Previous</button>` : ''}
+                    <span>${photoIndex + 1} of ${currentPlant.photos.length}</span>
+                    ${photoIndex < currentPlant.photos.length - 1 ? `<button onclick="changePhoto(${photoIndex + 1})">Next →</button>` : ''}
+                </div>
+            </div>
+        </div>
+    `;
+    
+    viewer.currentIndex = photoIndex;
+    document.body.appendChild(viewer);
+}
+
+function changePhoto(newIndex) {
+    const viewer = document.querySelector('.photo-viewer');
+    const photo = currentPlant.photos[newIndex];
+    
+    const img = viewer.querySelector('img');
+    const info = viewer.querySelector('.viewer-info p');
+    const nav = viewer.querySelector('.viewer-nav');
+    
+    img.src = photo.dataUrl;
+    info.textContent = `Taken: ${new Date(photo.timestamp).toLocaleString()}`;
+    
+    nav.innerHTML = `
+        ${newIndex > 0 ? `<button onclick="changePhoto(${newIndex - 1})">← Previous</button>` : ''}
+        <span>${newIndex + 1} of ${currentPlant.photos.length}</span>
+        ${newIndex < currentPlant.photos.length - 1 ? `<button onclick="changePhoto(${newIndex + 1})">Next →</button>` : ''}
+    `;
+    
+    viewer.currentIndex = newIndex;
+}
+
+// Initialize plant system when DOM is loaded
+document.addEventListener('DOMContentLoaded', () => {
+    initializePlantSystem();
+});
+
+// If DOM is already loaded
+if (document.readyState !== 'loading') {
+    initializePlantSystem();
+}
