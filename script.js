@@ -7,6 +7,9 @@ const announcements = document.getElementById('announcements');
 let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
 let currentFocus = -1;
 
+// Plants system
+let plants = JSON.parse(localStorage.getItem('plants')) || [];
+
 // Gamification System
 let gamificationData = JSON.parse(localStorage.getItem('gamificationData')) || null;
 
@@ -120,6 +123,288 @@ function addXP(amount) {
     }
 
     return data.level > oldLevel;
+}
+
+// Photo Compression Functions
+function compressImage(file, maxWidth = 800, quality = 0.7) {
+    return new Promise((resolve) => {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const img = new Image();
+        
+        img.onload = function() {
+            // Calculate new dimensions
+            let { width, height } = img;
+            if (width > maxWidth) {
+                height = (height * maxWidth) / width;
+                width = maxWidth;
+            }
+            
+            canvas.width = width;
+            canvas.height = height;
+            
+            // Draw and compress
+            ctx.drawImage(img, 0, 0, width, height);
+            
+            // Get compressed data URL
+            let compressedDataURL = canvas.toDataURL('image/jpeg', quality);
+            
+            // If still too large, reduce quality further
+            let attempts = 0;
+            while (compressedDataURL.length > 200000 && quality > 0.1 && attempts < 5) {
+                quality -= 0.1;
+                compressedDataURL = canvas.toDataURL('image/jpeg', quality);
+                attempts++;
+            }
+            
+            resolve(compressedDataURL);
+        };
+        
+        img.src = URL.createObjectURL(file);
+    });
+}
+
+function checkStorageLimit() {
+    try {
+        const total = JSON.stringify(localStorage).length;
+        const limit = 5 * 1024 * 1024; // 5MB typical limit
+        const percentage = (total / limit) * 100;
+        
+        return {
+            used: total,
+            percentage: Math.round(percentage),
+            warning: percentage > 75,
+            critical: percentage > 90
+        };
+    } catch (e) {
+        return { used: 0, percentage: 0, warning: false, critical: false };
+    }
+}
+
+function showStorageWarning(storageInfo) {
+    let warning = document.querySelector('.storage-warning');
+    if (warning) warning.remove();
+    
+    if (storageInfo.warning) {
+        warning = document.createElement('div');
+        warning.className = `storage-warning ${storageInfo.critical ? 'critical' : ''}`;
+        warning.innerHTML = `
+            <span>⚠️ Storage ${storageInfo.percentage}% full. ${storageInfo.critical ? 'Delete photos to free space.' : 'Consider deleting old photos.'}</span>
+            <button onclick="this.parentElement.remove()">×</button>
+        `;
+        document.querySelector('.container').insertBefore(warning, document.querySelector('h1'));
+    }
+}
+
+// Plant Management Functions
+function savePlants() {
+    localStorage.setItem('plants', JSON.stringify(plants));
+}
+
+function addPlant() {
+    const name = prompt('Enter plant name:');
+    if (name && name.trim()) {
+        const plant = {
+            id: Date.now(),
+            name: name.trim(),
+            photos: [],
+            notes: '',
+            createdAt: new Date().toISOString()
+        };
+        plants.push(plant);
+        savePlants();
+        renderPlants();
+    }
+}
+
+function deletePlant(plantId) {
+    if (confirm('Are you sure you want to delete this plant and all its photos?')) {
+        plants = plants.filter(p => p.id !== plantId);
+        savePlants();
+        renderPlants();
+        
+        // Check storage after deletion
+        const storageInfo = checkStorageLimit();
+        showStorageWarning(storageInfo);
+    }
+}
+
+function addPhotoToPlant(plantId) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.multiple = true;
+    
+    input.onchange = async function(e) {
+        const files = Array.from(e.target.files);
+        const plant = plants.find(p => p.id === plantId);
+        
+        if (!plant) return;
+        
+        // Check if adding photos would exceed limit
+        if (plant.photos.length + files.length > 10) {
+            alert('Maximum 10 photos per plant allowed');
+            return;
+        }
+        
+        const loadingDiv = document.createElement('div');
+        loadingDiv.className = 'photo-loading';
+        loadingDiv.textContent = 'Compressing photos...';
+        document.body.appendChild(loadingDiv);
+        
+        try {
+            for (const file of files) {
+                const compressed = await compressImage(file);
+                plant.photos.push({
+                    id: Date.now() + Math.random(),
+                    data: compressed,
+                    uploadedAt: new Date().toISOString(),
+                    size: compressed.length
+                });
+            }
+            
+            savePlants();
+            renderPlants();
+            
+            // Check storage after adding photos
+            const storageInfo = checkStorageLimit();
+            showStorageWarning(storageInfo);
+            
+        } catch (error) {
+            alert('Error compressing photos. Please try again.');
+        } finally {
+            loadingDiv.remove();
+        }
+    };
+    
+    input.click();
+}
+
+function deletePhoto(plantId, photoId) {
+    if (confirm('Delete this photo?')) {
+        const plant = plants.find(p => p.id === plantId);
+        if (plant) {
+            plant.photos = plant.photos.filter(p => p.id !== photoId);
+            savePlants();
+            renderPlants();
+            
+            // Update storage info
+            const storageInfo = checkStorageLimit();
+            showStorageWarning(storageInfo);
+        }
+    }
+}
+
+function showPlantDetails(plantId) {
+    const plant = plants.find(p => p.id === plantId);
+    if (!plant) return;
+    
+    const modal = document.createElement('div');
+    modal.className = 'plant-modal';
+    modal.onclick = (e) => {
+        if (e.target === modal) modal.remove();
+    };
+    
+    const photosHTML = plant.photos.length > 0 ? `
+        <div class="photo-carousel">
+            <div class="photo-thumbnails">
+                ${plant.photos.map(photo => `
+                    <div class="photo-thumbnail">
+                        <img src="${photo.data}" alt="Plant photo" onclick="showFullPhoto('${photo.data}')">
+                        <button class="delete-photo-btn" onclick="deletePhoto(${plantId}, ${photo.id})" title="Delete photo">×</button>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    ` : '<p class="no-photos">No photos yet</p>';
+    
+    modal.innerHTML = `
+        <div class="plant-modal-content">
+            <div class="modal-header">
+                <h2>${plant.name}</h2>
+                <button class="close-btn" onclick="this.closest('.plant-modal').remove()">×</button>
+            </div>
+            <div class="modal-body">
+                ${photosHTML}
+                <div class="modal-actions">
+                    <button onclick="addPhotoToPlant(${plantId})" class="add-photo-btn" 
+                            ${plant.photos.length >= 10 ? 'disabled title="Maximum 10 photos per plant"' : ''}>
+                        📷 Add Photo (${plant.photos.length}/10)
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(modal);
+}
+
+function showFullPhoto(dataUrl) {
+    const fullModal = document.createElement('div');
+    fullModal.className = 'full-photo-modal';
+    fullModal.onclick = () => fullModal.remove();
+    
+    fullModal.innerHTML = `
+        <div class="full-photo-content">
+            <img src="${dataUrl}" alt="Full size photo">
+            <button class="close-btn" onclick="this.closest('.full-photo-modal').remove()">×</button>
+        </div>
+    `;
+    
+    document.body.appendChild(fullModal);
+}
+
+function renderPlants() {
+    let plantsContainer = document.querySelector('.plants-section');
+    if (!plantsContainer) {
+        plantsContainer = document.createElement('div');
+        plantsContainer.className = 'plants-section';
+        const container = document.querySelector('.container');
+        const gamificationHeader = container.querySelector('.gamification-header');
+        if (gamificationHeader) {
+            gamificationHeader.after(plantsContainer);
+        } else {
+            container.querySelector('h1').after(plantsContainer);
+        }
+    }
+    
+    const storageInfo = checkStorageLimit();
+    
+    plantsContainer.innerHTML = `
+        <div class="plants-header">
+            <h2>🌱 My Plants</h2>
+            <div class="plants-controls">
+                <span class="storage-indicator ${storageInfo.warning ? 'warning' : ''}">
+                    Storage: ${storageInfo.percentage}%
+                </span>
+                <button onclick="addPlant()" class="add-plant-btn">+ Add Plant</button>
+            </div>
+        </div>
+        <div class="plants-grid">
+            ${plants.length === 0 ? `
+                <div class="plants-empty">
+                    <p>No plants yet. Add your first plant to get started!</p>
+                </div>
+            ` : plants.map(plant => `
+                <div class="plant-card" onclick="showPlantDetails(${plant.id})">
+                    <div class="plant-preview">
+                        ${plant.photos.length > 0 ? `
+                            <img src="${plant.photos[0].data}" alt="${plant.name}">
+                            <div class="photo-count">${plant.photos.length} photo${plant.photos.length !== 1 ? 's' : ''}</div>
+                        ` : `
+                            <div class="no-photo-placeholder">📷</div>
+                        `}
+                    </div>
+                    <div class="plant-info">
+                        <h3>${plant.name}</h3>
+                        <p>Added ${new Date(plant.createdAt).toLocaleDateString()}</p>
+                    </div>
+                    <button onclick="event.stopPropagation(); deletePlant(${plant.id})" 
+                            class="delete-plant-btn" title="Delete plant">×</button>
+                </div>
+            `).join('')}
+        </div>
+    `;
 }
 
 // Achievement definitions
@@ -545,68 +830,4 @@ function toggleAchievementsPanel() {
 
     ACHIEVEMENTS.forEach(achievement => {
         const isUnlocked = unlockedIds.includes(achievement.id);
-        const progress = getAchievementProgress(achievement);
-        const progressPercent = Math.min(100, (progress.current / progress.target) * 100);
-
-        achievementsHTML += `
-            <div class="achievement-card ${isUnlocked ? 'unlocked' : 'locked'}">
-                <div class="achievement-icon">${isUnlocked ? achievement.icon : '🔒'}</div>
-                <h3>${achievement.name}</h3>
-                <p>${achievement.description}</p>
-                ${!isUnlocked ? `
-                    <div class="achievement-progress">
-                        <div class="progress-bar-small">
-                            <div class="progress-fill" style="width: ${progressPercent}%"></div>
-                        </div>
-                        <div class="progress-text">${progress.current}/${progress.target}</div>
-                    </div>
-                ` : `
-                    <div class="unlocked-date">Unlocked ${new Date(data.achievements.find(a => a.id === achievement.id).unlockedAt).toLocaleDateString()}</div>
-                `}
-            </div>
-        `;
-    });
-
-    achievementsHTML += '</div>';
-    panel.innerHTML = achievementsHTML;
-    document.body.appendChild(panel);
-}
-
-// Handle global keyboard navigation
-document.addEventListener('keydown', (e) => {
-    if (e.target === taskInput || e.target === addBtn) return;
-    
-    const taskItems = document.querySelectorAll('.task-item');
-    
-    if (e.key === 'Tab' && !e.shiftKey && taskItems.length > 0) {
-        if (document.activeElement !== taskItems[taskItems.length - 1]) return;
-        // Let natural tab behavior work
-    }
-    
-    // If no task is focused and arrow keys are pressed, focus first task
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && taskItems.length > 0 && currentFocus === -1) {
-        e.preventDefault();
-        taskItems[0].focus();
-    }
-});
-
-addBtn.addEventListener('click', addTask);
-addBtn.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        addTask();
-    }
-});
-
-taskInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') addTask();
-});
-
-// Focus management
-taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
-    }
-});
-
-renderTasks();
+        const progress = getAchievement
