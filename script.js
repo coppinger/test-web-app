@@ -31,6 +31,20 @@ function initializeGamification() {
             totalTasksCreated: 0,
             joinedAt: new Date().toISOString()
         },
+        plantStats: {
+            plantsWatered: 0,
+            plantsFertilized: 0,
+            plantsPruned: 0,
+            plantsRepotted: 0,
+            plantsHarvested: 0,
+            plantsAdded: 0,
+            totalPlantActions: 0,
+            consecutiveCareActions: 0,
+            plantsOwned: 0,
+            healthyPlants: 0,
+            plantDaysAlive: 0,
+            plantSpeciesOwned: 0
+        },
         settings: {
             enabled: true,
             soundEffects: false,
@@ -42,6 +56,24 @@ function initializeGamification() {
 function getGamificationData() {
     if (!gamificationData) {
         gamificationData = initializeGamification();
+        saveGamificationData();
+    }
+    // Ensure plantStats exists for existing users
+    if (!gamificationData.plantStats) {
+        gamificationData.plantStats = {
+            plantsWatered: 0,
+            plantsFertilized: 0,
+            plantsPruned: 0,
+            plantsRepotted: 0,
+            plantsHarvested: 0,
+            plantsAdded: 0,
+            totalPlantActions: 0,
+            consecutiveCareActions: 0,
+            plantsOwned: 0,
+            healthyPlants: 0,
+            plantDaysAlive: 0,
+            plantSpeciesOwned: 0
+        };
         saveGamificationData();
     }
     return gamificationData;
@@ -120,6 +152,47 @@ function addXP(amount) {
     }
 
     return data.level > oldLevel;
+}
+
+// Plant care action functions
+function recordPlantAction(actionType) {
+    const data = getGamificationData();
+    let xpGain = 0;
+    
+    switch(actionType) {
+        case 'water':
+            data.plantStats.plantsWatered++;
+            xpGain = 10;
+            break;
+        case 'fertilize':
+            data.plantStats.plantsFertilized++;
+            xpGain = 15;
+            break;
+        case 'prune':
+            data.plantStats.plantsPruned++;
+            xpGain = 20;
+            break;
+        case 'repot':
+            data.plantStats.plantsRepotted++;
+            xpGain = 30;
+            break;
+        case 'harvest':
+            data.plantStats.plantsHarvested++;
+            xpGain = 25;
+            break;
+        case 'add':
+            data.plantStats.plantsAdded++;
+            xpGain = 20;
+            break;
+    }
+    
+    data.plantStats.totalPlantActions++;
+    data.plantStats.consecutiveCareActions++;
+    
+    const leveledUp = addXP(xpGain);
+    checkAchievements();
+    
+    return { xpGain, leveledUp };
 }
 
 // Achievement definitions
@@ -215,6 +288,91 @@ const ACHIEVEMENTS = [
             const diffDays = Math.floor((now - joinDate) / (1000 * 60 * 60 * 24));
             return diffDays >= 30;
         }
+    },
+    // Plant-specific achievements
+    {
+        id: 'green-thumb',
+        name: 'Green Thumb',
+        description: 'Water your first plant',
+        icon: '🌱',
+        check: (data) => data.plantStats && data.plantStats.plantsWatered >= 1
+    },
+    {
+        id: 'plant-parent',
+        name: 'Plant Parent',
+        description: 'Add your first plant to collection',
+        icon: '🪴',
+        check: (data) => data.plantStats && data.plantStats.plantsAdded >= 1
+    },
+    {
+        id: 'urban-jungle',
+        name: 'Urban Jungle',
+        description: 'Own 10 plants at once',
+        icon: '🌿',
+        check: (data) => data.plantStats && data.plantStats.plantsOwned >= 10
+    },
+    {
+        id: 'hydration-hero',
+        name: 'Hydration Hero',
+        description: 'Water plants 50 times',
+        icon: '💧',
+        check: (data) => data.plantStats && data.plantStats.plantsWatered >= 50
+    },
+    {
+        id: 'master-gardener',
+        name: 'Master Gardener',
+        description: 'Perform 100 plant care actions',
+        icon: '🌾',
+        check: (data) => data.plantStats && data.plantStats.totalPlantActions >= 100
+    },
+    {
+        id: 'botanist',
+        name: 'Botanist',
+        description: 'Own 5 different plant species',
+        icon: '🔬',
+        check: (data) => data.plantStats && data.plantStats.plantSpeciesOwned >= 5
+    },
+    {
+        id: 'harvest-moon',
+        name: 'Harvest Moon',
+        description: 'Harvest from plants 10 times',
+        icon: '🌕',
+        check: (data) => data.plantStats && data.plantStats.plantsHarvested >= 10
+    },
+    {
+        id: 'plant-whisperer',
+        name: 'Plant Whisperer',
+        description: 'Keep 5 plants healthy simultaneously',
+        icon: '🗣️',
+        check: (data) => data.plantStats && data.plantStats.healthyPlants >= 5
+    },
+    {
+        id: 'nurture-ninja',
+        name: 'Nurture Ninja',
+        description: 'Perform 20 consecutive plant care actions',
+        icon: '🥷',
+        check: (data) => data.plantStats && data.plantStats.consecutiveCareActions >= 20
+    },
+    {
+        id: 'growth-guru',
+        name: 'Growth Guru',
+        description: 'Fertilize plants 25 times',
+        icon: '🌳',
+        check: (data) => data.plantStats && data.plantStats.plantsFertilized >= 25
+    },
+    {
+        id: 'pruning-pro',
+        name: 'Pruning Pro',
+        description: 'Prune plants 15 times',
+        icon: '✂️',
+        check: (data) => data.plantStats && data.plantStats.plantsPruned >= 15
+    },
+    {
+        id: 'repot-master',
+        name: 'Repot Master',
+        description: 'Repot plants 10 times',
+        icon: '🏺',
+        check: (data) => data.plantStats && data.plantStats.plantsRepotted >= 10
     }
 ];
 
@@ -254,6 +412,20 @@ function getAchievementProgress(achievement) {
         const diffDays = Math.floor((now - joinDate) / (1000 * 60 * 60 * 24));
         return { current: diffDays, target: 30 };
     }
+    
+    // Plant achievement progress
+    if (achievement.id === 'green-thumb') return { current: data.plantStats ? data.plantStats.plantsWatered : 0, target: 1 };
+    if (achievement.id === 'plant-parent') return { current: data.plantStats ? data.plantStats.plantsAdded : 0, target: 1 };
+    if (achievement.id === 'urban-jungle') return { current: data.plantStats ? data.plantStats.plantsOwned : 0, target: 10 };
+    if (achievement.id === 'hydration-hero') return { current: data.plantStats ? data.plantStats.plantsWatered : 0, target: 50 };
+    if (achievement.id === 'master-gardener') return { current: data.plantStats ? data.plantStats.totalPlantActions : 0, target: 100 };
+    if (achievement.id === 'botanist') return { current: data.plantStats ? data.plantStats.plantSpeciesOwned : 0, target: 5 };
+    if (achievement.id === 'harvest-moon') return { current: data.plantStats ? data.plantStats.plantsHarvested : 0, target: 10 };
+    if (achievement.id === 'plant-whisperer') return { current: data.plantStats ? data.plantStats.healthyPlants : 0, target: 5 };
+    if (achievement.id === 'nurture-ninja') return { current: data.plantStats ? data.plantStats.consecutiveCareActions : 0, target: 20 };
+    if (achievement.id === 'growth-guru') return { current: data.plantStats ? data.plantStats.plantsFertilized : 0, target: 25 };
+    if (achievement.id === 'pruning-pro') return { current: data.plantStats ? data.plantStats.plantsPruned : 0, target: 15 };
+    if (achievement.id === 'repot-master') return { current: data.plantStats ? data.plantStats.plantsRepotted : 0, target: 10 };
 
     return { current: 0, target: 1 };
 }
@@ -437,6 +609,10 @@ function updateGamificationUI() {
                 <span class="stat-label">Daily Goal:</span>
                 <span class="stat-value">${data.dailyGoal.todayCount}/${data.dailyGoal.target}</span>
             </div>
+            <div class="stat-item">
+                <span class="stat-label">🌱 Plants:</span>
+                <span class="stat-value">${data.plantStats ? data.plantStats.plantsOwned : 0}</span>
+            </div>
             <button class="achievements-btn" onclick="toggleAchievementsPanel()">
                 🏆 ${data.achievements.length}/${ACHIEVEMENTS.length}
             </button>
@@ -591,22 +767,3 @@ document.addEventListener('keydown', (e) => {
 });
 
 addBtn.addEventListener('click', addTask);
-addBtn.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        addTask();
-    }
-});
-
-taskInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') addTask();
-});
-
-// Focus management
-taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
-    }
-});
-
-renderTasks();
