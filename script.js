@@ -1,266 +1,29 @@
-const taskInput = document.getElementById('taskInput');
-const addBtn = document.getElementById('addBtn');
-const taskList = document.getElementById('taskList');
+const addPlantBtn = document.getElementById('addPlantBtn');
+const plantsList = document.getElementById('plantsList');
 const announcements = document.getElementById('announcements');
+const plantModal = document.getElementById('plantModal');
+const plantForm = document.getElementById('plantForm');
+const modalTitle = document.getElementById('modalTitle');
+const closeBtn = document.querySelector('.close-btn');
+const cancelBtn = document.querySelector('.btn-cancel');
 
-// Load tasks from localStorage
-let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
-let currentFocus = -1;
+// Load plants from localStorage
+let plants = JSON.parse(localStorage.getItem('plants')) || [];
+let editingPlantId = null;
 
-// Gamification System
-let gamificationData = JSON.parse(localStorage.getItem('gamificationData')) || null;
+// Form elements
+const plantNameInput = document.getElementById('plantName');
+const plantSpeciesInput = document.getElementById('plantSpecies');
+const plantLocationInput = document.getElementById('plantLocation');
 
-function initializeGamification() {
-    return {
-        version: 1,
-        xp: 0,
-        level: 1,
-        streak: {
-            current: 0,
-            longest: 0,
-            lastCompletionDate: null
-        },
-        dailyGoal: {
-            target: 5,
-            todayCount: 0,
-            lastResetDate: new Date().toISOString().split('T')[0]
-        },
-        achievements: [],
-        stats: {
-            totalTasksCompleted: 0,
-            totalTasksCreated: 0,
-            joinedAt: new Date().toISOString()
-        },
-        settings: {
-            enabled: true,
-            soundEffects: false,
-            showAnimations: true
-        }
-    };
+// Error message elements
+const nameError = document.getElementById('nameError');
+const speciesError = document.getElementById('speciesError');
+const locationError = document.getElementById('locationError');
+
+function generateId() {
+    return '_' + Math.random().toString(36).substr(2, 9);
 }
-
-function getGamificationData() {
-    if (!gamificationData) {
-        gamificationData = initializeGamification();
-        saveGamificationData();
-    }
-    return gamificationData;
-}
-
-function saveGamificationData() {
-    localStorage.setItem('gamificationData', JSON.stringify(gamificationData));
-}
-
-function calculateLevel(xp) {
-    return Math.floor(Math.sqrt(xp / 10)) + 1;
-}
-
-function getXPForNextLevel(currentLevel) {
-    return Math.pow(currentLevel, 2) * 10;
-}
-
-function checkAndResetDailyGoal() {
-    const data = getGamificationData();
-    const today = new Date().toISOString().split('T')[0];
-
-    if (data.dailyGoal.lastResetDate !== today) {
-        data.dailyGoal.todayCount = 0;
-        data.dailyGoal.lastResetDate = today;
-        saveGamificationData();
-    }
-}
-
-function updateStreak() {
-    const data = getGamificationData();
-    const today = new Date().toISOString().split('T')[0];
-    const lastDate = data.streak.lastCompletionDate;
-
-    if (!lastDate) {
-        // First task ever
-        data.streak.current = 1;
-        data.streak.longest = 1;
-        data.streak.lastCompletionDate = today;
-    } else if (lastDate === today) {
-        // Already completed a task today, streak unchanged
-        return;
-    } else {
-        const lastDay = new Date(lastDate);
-        const todayDay = new Date(today);
-        const diffDays = Math.floor((todayDay - lastDay) / (1000 * 60 * 60 * 24));
-
-        if (diffDays === 1) {
-            // Consecutive day
-            data.streak.current++;
-            if (data.streak.current > data.streak.longest) {
-                data.streak.longest = data.streak.current;
-            }
-        } else if (diffDays > 1) {
-            // Streak broken
-            data.streak.current = 1;
-        }
-        data.streak.lastCompletionDate = today;
-    }
-
-    saveGamificationData();
-}
-
-function addXP(amount) {
-    const data = getGamificationData();
-    const oldLevel = data.level;
-
-    data.xp += amount;
-    data.level = calculateLevel(data.xp);
-
-    saveGamificationData();
-
-    // Check for level up
-    if (data.level > oldLevel) {
-        showLevelUpAnimation(data.level);
-        checkAchievements();
-    }
-
-    return data.level > oldLevel;
-}
-
-// Achievement definitions
-const ACHIEVEMENTS = [
-    {
-        id: 'first-steps',
-        name: 'First Steps',
-        description: 'Complete your first task',
-        icon: '🎯',
-        check: (data) => data.stats.totalTasksCompleted >= 1
-    },
-    {
-        id: 'getting-started',
-        name: 'Getting Started',
-        description: 'Complete 10 tasks',
-        icon: '⭐',
-        check: (data) => data.stats.totalTasksCompleted >= 10
-    },
-    {
-        id: 'productivity-pro',
-        name: 'Productivity Pro',
-        description: 'Complete 50 tasks',
-        icon: '🚀',
-        check: (data) => data.stats.totalTasksCompleted >= 50
-    },
-    {
-        id: 'century-club',
-        name: 'Century Club',
-        description: 'Complete 100 tasks',
-        icon: '💯',
-        check: (data) => data.stats.totalTasksCompleted >= 100
-    },
-    {
-        id: 'week-warrior',
-        name: 'Week Warrior',
-        description: 'Maintain a 7-day streak',
-        icon: '🔥',
-        check: (data) => data.streak.current >= 7
-    },
-    {
-        id: 'dedication',
-        name: 'Dedication',
-        description: 'Maintain a 30-day streak',
-        icon: '👑',
-        check: (data) => data.streak.current >= 30
-    },
-    {
-        id: 'level-master',
-        name: 'Level Master',
-        description: 'Reach level 5',
-        icon: '🏆',
-        check: (data) => data.level >= 5
-    },
-    {
-        id: 'daily-driver',
-        name: 'Daily Driver',
-        description: 'Complete daily goal 7 days in a row',
-        icon: '📅',
-        check: (data) => data.dailyGoal.streakDays >= 7
-    },
-    {
-        id: 'task-creator',
-        name: 'Task Creator',
-        description: 'Create 100 tasks',
-        icon: '✏️',
-        check: (data) => data.stats.totalTasksCreated >= 100
-    },
-    {
-        id: 'clean-slate',
-        name: 'Clean Slate',
-        description: 'Complete all tasks on your list',
-        icon: '✨',
-        check: (data) => {
-            const incompleteTasks = tasks.filter(t => !t.completed).length;
-            return tasks.length > 0 && incompleteTasks === 0;
-        }
-    },
-    {
-        id: 'consistency-king',
-        name: 'Consistency King',
-        description: 'Maintain a 14-day streak',
-        icon: '👹',
-        check: (data) => data.streak.current >= 14
-    },
-    {
-        id: 'early-adopter',
-        name: 'Early Adopter',
-        description: 'User for over 30 days',
-        icon: '🌟',
-        check: (data) => {
-            const joinDate = new Date(data.stats.joinedAt);
-            const now = new Date();
-            const diffDays = Math.floor((now - joinDate) / (1000 * 60 * 60 * 24));
-            return diffDays >= 30;
-        }
-    }
-];
-
-function checkAchievements() {
-    const data = getGamificationData();
-    const unlockedIds = data.achievements.map(a => a.id);
-
-    ACHIEVEMENTS.forEach(achievement => {
-        if (!unlockedIds.includes(achievement.id) && achievement.check(data)) {
-            // Unlock achievement
-            data.achievements.push({
-                id: achievement.id,
-                unlockedAt: new Date().toISOString(),
-                seen: false
-            });
-            saveGamificationData();
-            showAchievementNotification(achievement);
-        }
-    });
-}
-
-function getAchievementProgress(achievement) {
-    const data = getGamificationData();
-
-    if (achievement.id === 'first-steps') return { current: data.stats.totalTasksCompleted, target: 1 };
-    if (achievement.id === 'getting-started') return { current: data.stats.totalTasksCompleted, target: 10 };
-    if (achievement.id === 'productivity-pro') return { current: data.stats.totalTasksCompleted, target: 50 };
-    if (achievement.id === 'century-club') return { current: data.stats.totalTasksCompleted, target: 100 };
-    if (achievement.id === 'week-warrior') return { current: data.streak.current, target: 7 };
-    if (achievement.id === 'dedication') return { current: data.streak.current, target: 30 };
-    if (achievement.id === 'level-master') return { current: data.level, target: 5 };
-    if (achievement.id === 'task-creator') return { current: data.stats.totalTasksCreated, target: 100 };
-    if (achievement.id === 'consistency-king') return { current: data.streak.current, target: 14 };
-    if (achievement.id === 'early-adopter') {
-        const joinDate = new Date(data.stats.joinedAt);
-        const now = new Date();
-        const diffDays = Math.floor((now - joinDate) / (1000 * 60 * 60 * 24));
-        return { current: diffDays, target: 30 };
-    }
-
-    return { current: 0, target: 1 };
-}
-
-// Initialize gamification on load
-gamificationData = getGamificationData();
-checkAndResetDailyGoal();
 
 function announceToScreenReader(message) {
     announcements.textContent = message;
@@ -269,344 +32,259 @@ function announceToScreenReader(message) {
     }, 1000);
 }
 
-function renderTasks() {
-    taskList.innerHTML = '';
-    if (tasks.length === 0) {
-        const li = document.createElement('li');
-        li.className = 'empty-state';
-        li.innerHTML = '<h3>Your task list is empty!</h3><p>Add your first task above to get started and earn XP.</p>';
-        li.setAttribute('aria-label', 'No tasks in list');
-        taskList.appendChild(li);
+function savePlants() {
+    localStorage.setItem('plants', JSON.stringify(plants));
+}
+
+function openModal(mode = 'add', plant = null) {
+    editingPlantId = plant ? plant.id : null;
+    
+    if (mode === 'edit' && plant) {
+        modalTitle.textContent = 'Edit Plant';
+        plantNameInput.value = plant.name;
+        plantSpeciesInput.value = plant.species;
+        plantLocationInput.value = plant.location;
     } else {
-        tasks.forEach((task, index) => {
-            const li = document.createElement('li');
-            li.className = 'task-item';
-            if (task.completed) li.classList.add('completed');
-            li.setAttribute('role', 'listitem');
-
-            // Checkbox for completion toggle
-            const checkbox = document.createElement('input');
-            checkbox.type = 'checkbox';
-            checkbox.className = 'task-checkbox';
-            checkbox.checked = task.completed;
-            checkbox.id = `task-${index}`;
-            checkbox.setAttribute('aria-label', `Mark task as ${task.completed ? 'incomplete' : 'complete'}`);
-            checkbox.addEventListener('change', () => toggleTask(index));
-
-            // Task text label
-            const label = document.createElement('label');
-            label.htmlFor = `task-${index}`;
-            label.className = 'task-text';
-            label.textContent = task.text;
-            if (task.completed) label.classList.add('completed');
-
-            // Delete button
-            const deleteBtn = document.createElement('button');
-            deleteBtn.className = 'delete-btn';
-            deleteBtn.textContent = 'Delete';
-            deleteBtn.setAttribute('aria-label', `Delete task: ${task.text}`);
-            deleteBtn.setAttribute('tabindex', '0');
-            deleteBtn.addEventListener('click', () => deleteTask(index));
-            deleteBtn.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    deleteTask(index);
-                }
-            });
-
-            li.appendChild(checkbox);
-            li.appendChild(label);
-            li.appendChild(deleteBtn);
-            taskList.appendChild(li);
-        });
+        modalTitle.textContent = 'Add New Plant';
+        plantForm.reset();
     }
-
-    // Update gamification UI after rendering tasks
-    updateGamificationUI();
+    
+    clearErrors();
+    plantModal.classList.add('active');
+    plantModal.setAttribute('aria-hidden', 'false');
+    plantNameInput.focus();
+    
+    // Prevent body scroll when modal is open
+    document.body.style.overflow = 'hidden';
 }
 
-function addTask() {
-    const task = taskInput.value.trim();
-    if (task) {
-        tasks.push({ text: task, completed: false, createdAt: new Date().toISOString() });
-        localStorage.setItem('tasks', JSON.stringify(tasks));
+function closeModal() {
+    plantModal.classList.remove('active');
+    plantModal.setAttribute('aria-hidden', 'true');
+    editingPlantId = null;
+    clearErrors();
+    plantForm.reset();
+    
+    // Restore body scroll
+    document.body.style.overflow = '';
+    
+    // Return focus to the add button
+    addPlantBtn.focus();
+}
 
-        // Update gamification stats
-        const data = getGamificationData();
-        data.stats.totalTasksCreated++;
-        saveGamificationData();
-        checkAchievements();
+function clearErrors() {
+    nameError.textContent = '';
+    speciesError.textContent = '';
+    locationError.textContent = '';
+    
+    plantNameInput.classList.remove('error');
+    plantSpeciesInput.classList.remove('error');
+    plantLocationInput.classList.remove('error');
+}
 
-        taskInput.value = '';
-        renderTasks();
-        announceToScreenReader(`Task added: ${task}. Total tasks: ${tasks.length}`);
-        taskInput.focus();
-    } else {
-        announceToScreenReader('Please enter a task');
-        taskInput.focus();
+function validateForm() {
+    let isValid = true;
+    clearErrors();
+    
+    const name = plantNameInput.value.trim();
+    const species = plantSpeciesInput.value.trim();
+    const location = plantLocationInput.value.trim();
+    
+    if (!name) {
+        nameError.textContent = 'Plant name is required';
+        plantNameInput.classList.add('error');
+        isValid = false;
+    } else if (name.length < 2) {
+        nameError.textContent = 'Plant name must be at least 2 characters';
+        plantNameInput.classList.add('error');
+        isValid = false;
     }
-}
-
-function deleteTask(index) {
-    const deletedTask = tasks[index];
-    tasks.splice(index, 1);
-    localStorage.setItem('tasks', JSON.stringify(tasks));
-    currentFocus = Math.max(0, Math.min(currentFocus, tasks.length - 1));
-    if (tasks.length === 0) currentFocus = -1;
-    renderTasks();
-    announceToScreenReader(`Task deleted: ${deletedTask.text}. ${tasks.length} tasks remaining`);
-}
-
-function toggleTask(index) {
-    const wasCompleted = tasks[index].completed;
-    tasks[index].completed = !tasks[index].completed;
-
-    if (!wasCompleted && tasks[index].completed) {
-        // Task just completed - award XP and update stats
-        tasks[index].completedAt = new Date().toISOString();
-
-        const data = getGamificationData();
-        data.stats.totalTasksCompleted++;
-
-        // Calculate XP with streak multiplier
-        let xpGain = 10;
-        if (data.streak.current >= 3) {
-            xpGain = Math.floor(xpGain * 1.5); // 1.5x multiplier for streak >= 3
-        }
-
-        // Update streak and daily goal
-        updateStreak();
-        data.dailyGoal.todayCount++;
-
-        // Add XP and check for level up
-        const leveledUp = addXP(xpGain);
-
-        // Show XP gain animation
-        showXPGainAnimation(xpGain, index);
-
-        // Check achievements
-        checkAchievements();
-
-        announceToScreenReader(`Task completed! +${xpGain} XP${leveledUp ? '. Level up!' : ''}`);
-    } else if (wasCompleted && !tasks[index].completed) {
-        // Task unmarked as complete
-        tasks[index].completedAt = null;
-        announceToScreenReader('Task marked as incomplete');
+    
+    if (!species) {
+        speciesError.textContent = 'Species is required';
+        plantSpeciesInput.classList.add('error');
+        isValid = false;
+    } else if (species.length < 2) {
+        speciesError.textContent = 'Species must be at least 2 characters';
+        plantSpeciesInput.classList.add('error');
+        isValid = false;
     }
-
-    localStorage.setItem('tasks', JSON.stringify(tasks));
-    renderTasks();
-}
-
-// UI Rendering Functions
-function updateGamificationUI() {
-    const data = getGamificationData();
-
-    // Update or create gamification header
-    let header = document.querySelector('.gamification-header');
-    if (!header) {
-        header = document.createElement('div');
-        header.className = 'gamification-header';
-        const container = document.querySelector('.container');
-        const h1 = container.querySelector('h1');
-        h1.after(header);
+    
+    if (!location) {
+        locationError.textContent = 'Location is required';
+        plantLocationInput.classList.add('error');
+        isValid = false;
+    } else if (location.length < 2) {
+        locationError.textContent = 'Location must be at least 2 characters';
+        plantLocationInput.classList.add('error');
+        isValid = false;
     }
-
-    // Calculate progress to next level
-    const currentLevelXP = getXPForNextLevel(data.level - 1);
-    const nextLevelXP = getXPForNextLevel(data.level);
-    const progressXP = data.xp - currentLevelXP;
-    const requiredXP = nextLevelXP - currentLevelXP;
-    const progressPercent = Math.min(100, (progressXP / requiredXP) * 100);
-
-    header.innerHTML = `
-        <div class="stats-row">
-            <div class="stat-item">
-                <span class="stat-label">XP:</span>
-                <span class="stat-value">${data.xp}</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-label">Level:</span>
-                <span class="stat-value">${data.level}</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-label">🔥 Streak:</span>
-                <span class="stat-value">${data.streak.current} days</span>
-            </div>
-            <div class="stat-item">
-                <span class="stat-label">Daily Goal:</span>
-                <span class="stat-value">${data.dailyGoal.todayCount}/${data.dailyGoal.target}</span>
-            </div>
-            <button class="achievements-btn" onclick="toggleAchievementsPanel()">
-                🏆 ${data.achievements.length}/${ACHIEVEMENTS.length}
-            </button>
-        </div>
-        <div class="level-progress">
-            <div class="progress-bar">
-                <div class="progress-fill" style="width: ${progressPercent}%"></div>
-            </div>
-            <div class="progress-label">${progressXP}/${requiredXP} XP to Level ${data.level + 1}</div>
-        </div>
-    `;
-
-    // Check for streak warning
-    checkStreakWarning();
+    
+    return isValid;
 }
 
-function checkStreakWarning() {
-    const data = getGamificationData();
-    const today = new Date().toISOString().split('T')[0];
-    const hour = new Date().getHours();
-
-    // Only show warning after 6 PM if user has a streak but no completions today
-    if (data.streak.current > 0 && data.dailyGoal.todayCount === 0 && hour >= 18) {
-        if (data.streak.lastCompletionDate !== today) {
-            showStreakWarning();
-        }
-    }
-}
-
-function showStreakWarning() {
-    const data = getGamificationData();
-    let warning = document.querySelector('.streak-warning');
-    if (!warning) {
-        warning = document.createElement('div');
-        warning.className = 'streak-warning';
-        warning.innerHTML = `
-            <span>⚠️ Your ${data.streak.current}-day streak is at risk! Complete a task today to keep it going.</span>
-            <button onclick="this.parentElement.remove()">×</button>
-        `;
-        document.querySelector('.container').insertBefore(warning, document.querySelector('.gamification-header'));
-    }
-}
-
-function showXPGainAnimation(xp, taskIndex) {
-    const taskItem = document.querySelectorAll('.task-item')[taskIndex];
-    if (!taskItem) return;
-
-    const xpLabel = document.createElement('div');
-    xpLabel.className = 'xp-gain-animation';
-    xpLabel.textContent = `+${xp} XP`;
-    taskItem.appendChild(xpLabel);
-
-    setTimeout(() => xpLabel.remove(), 1500);
-}
-
-function showLevelUpAnimation(newLevel) {
-    const levelUpDiv = document.createElement('div');
-    levelUpDiv.className = 'level-up-notification';
-    levelUpDiv.innerHTML = `
-        <div class="level-up-content">
-            <h2>🎉 Level Up!</h2>
-            <p>You've reached Level ${newLevel}!</p>
-        </div>
-    `;
-    document.body.appendChild(levelUpDiv);
-
-    setTimeout(() => levelUpDiv.remove(), 3000);
-}
-
-function showAchievementNotification(achievement) {
-    const notification = document.createElement('div');
-    notification.className = 'achievement-notification';
-    notification.innerHTML = `
-        <div class="achievement-content">
-            <div class="achievement-icon">${achievement.icon}</div>
-            <div class="achievement-info">
-                <h3>Achievement Unlocked!</h3>
-                <p><strong>${achievement.name}</strong></p>
-                <p>${achievement.description}</p>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(notification);
-
-    setTimeout(() => {
-        notification.classList.add('fade-out');
-        setTimeout(() => notification.remove(), 500);
-    }, 5000);
-}
-
-function toggleAchievementsPanel() {
-    let panel = document.querySelector('.achievements-panel');
-
-    if (panel) {
-        panel.remove();
+function savePlant(event) {
+    event.preventDefault();
+    
+    if (!validateForm()) {
+        announceToScreenReader('Please fix the form errors');
         return;
     }
-
-    panel = document.createElement('div');
-    panel.className = 'achievements-panel';
-
-    const data = getGamificationData();
-    const unlockedIds = data.achievements.map(a => a.id);
-
-    let achievementsHTML = '<h2>Achievements 🏆</h2><button class="close-btn" onclick="toggleAchievementsPanel()">×</button><div class="achievements-grid">';
-
-    ACHIEVEMENTS.forEach(achievement => {
-        const isUnlocked = unlockedIds.includes(achievement.id);
-        const progress = getAchievementProgress(achievement);
-        const progressPercent = Math.min(100, (progress.current / progress.target) * 100);
-
-        achievementsHTML += `
-            <div class="achievement-card ${isUnlocked ? 'unlocked' : 'locked'}">
-                <div class="achievement-icon">${isUnlocked ? achievement.icon : '🔒'}</div>
-                <h3>${achievement.name}</h3>
-                <p>${achievement.description}</p>
-                ${!isUnlocked ? `
-                    <div class="achievement-progress">
-                        <div class="progress-bar-small">
-                            <div class="progress-fill" style="width: ${progressPercent}%"></div>
-                        </div>
-                        <div class="progress-text">${progress.current}/${progress.target}</div>
-                    </div>
-                ` : `
-                    <div class="unlocked-date">Unlocked ${new Date(data.achievements.find(a => a.id === achievement.id).unlockedAt).toLocaleDateString()}</div>
-                `}
-            </div>
-        `;
-    });
-
-    achievementsHTML += '</div>';
-    panel.innerHTML = achievementsHTML;
-    document.body.appendChild(panel);
+    
+    const plantData = {
+        name: plantNameInput.value.trim(),
+        species: plantSpeciesInput.value.trim(),
+        location: plantLocationInput.value.trim(),
+        createdAt: new Date().toISOString()
+    };
+    
+    if (editingPlantId) {
+        // Update existing plant
+        const plantIndex = plants.findIndex(p => p.id === editingPlantId);
+        if (plantIndex !== -1) {
+            plants[plantIndex] = { ...plants[plantIndex], ...plantData };
+            announceToScreenReader(`Plant "${plantData.name}" updated successfully`);
+        }
+    } else {
+        // Add new plant
+        plantData.id = generateId();
+        plants.push(plantData);
+        announceToScreenReader(`Plant "${plantData.name}" added successfully`);
+    }
+    
+    savePlants();
+    renderPlants();
+    closeModal();
 }
 
-// Handle global keyboard navigation
+function deletePlant(plantId) {
+    const plant = plants.find(p => p.id === plantId);
+    if (!plant) return;
+    
+    if (confirm(`Are you sure you want to delete "${plant.name}"?`)) {
+        plants = plants.filter(p => p.id !== plantId);
+        savePlants();
+        renderPlants();
+        announceToScreenReader(`Plant "${plant.name}" deleted`);
+    }
+}
+
+function editPlant(plantId) {
+    const plant = plants.find(p => p.id === plantId);
+    if (plant) {
+        openModal('edit', plant);
+    }
+}
+
+function renderPlants() {
+    plantsList.innerHTML = '';
+    
+    if (plants.length === 0) {
+        const emptyState = document.createElement('div');
+        emptyState.className = 'empty-state';
+        emptyState.innerHTML = `
+            <h3>No plants yet!</h3>
+            <p>Add your first plant to start building your collection. Track their species, location, and care details all in one place.</p>
+        `;
+        emptyState.setAttribute('aria-label', 'No plants in collection');
+        plantsList.appendChild(emptyState);
+    } else {
+        plants.forEach(plant => {
+            const plantCard = document.createElement('div');
+            plantCard.className = 'plant-card';
+            plantCard.setAttribute('role', 'listitem');
+            plantCard.innerHTML = `
+                <h3>${escapeHtml(plant.name)}</h3>
+                <div class="plant-info">
+                    <p><span class="label">Species:</span> ${escapeHtml(plant.species)}</p>
+                    <p><span class="label">Location:</span> ${escapeHtml(plant.location)}</p>
+                </div>
+                <div class="plant-actions">
+                    <button class="btn-edit" onclick="editPlant('${plant.id}')" aria-label="Edit ${escapeHtml(plant.name)}">
+                        Edit
+                    </button>
+                    <button class="btn-delete" onclick="deletePlant('${plant.id}')" aria-label="Delete ${escapeHtml(plant.name)}">
+                        Delete
+                    </button>
+                </div>
+            `;
+            plantsList.appendChild(plantCard);
+        });
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// Event listeners
+addPlantBtn.addEventListener('click', () => openModal('add'));
+
+closeBtn.addEventListener('click', closeModal);
+cancelBtn.addEventListener('click', closeModal);
+
+plantForm.addEventListener('submit', savePlant);
+
+// Close modal when clicking outside
+plantModal.addEventListener('click', (e) => {
+    if (e.target === plantModal) {
+        closeModal();
+    }
+});
+
+// Close modal with Escape key
 document.addEventListener('keydown', (e) => {
-    if (e.target === taskInput || e.target === addBtn) return;
-    
-    const taskItems = document.querySelectorAll('.task-item');
-    
-    if (e.key === 'Tab' && !e.shiftKey && taskItems.length > 0) {
-        if (document.activeElement !== taskItems[taskItems.length - 1]) return;
-        // Let natural tab behavior work
-    }
-    
-    // If no task is focused and arrow keys are pressed, focus first task
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && taskItems.length > 0 && currentFocus === -1) {
-        e.preventDefault();
-        taskItems[0].focus();
+    if (e.key === 'Escape' && plantModal.classList.contains('active')) {
+        closeModal();
     }
 });
 
-addBtn.addEventListener('click', addTask);
-addBtn.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        addTask();
+// Focus management for modal
+plantModal.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+        const focusableElements = plantModal.querySelectorAll(
+            'input, button, [tabindex]:not([tabindex="-1"])'
+        );
+        const firstElement = focusableElements[0];
+        const lastElement = focusableElements[focusableElements.length - 1];
+        
+        if (e.shiftKey && document.activeElement === firstElement) {
+            e.preventDefault();
+            lastElement.focus();
+        } else if (!e.shiftKey && document.activeElement === lastElement) {
+            e.preventDefault();
+            firstElement.focus();
+        }
     }
 });
 
-taskInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') addTask();
-});
-
-// Focus management
-taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
+// Real-time validation feedback
+plantNameInput.addEventListener('input', () => {
+    if (nameError.textContent && plantNameInput.value.trim()) {
+        nameError.textContent = '';
+        plantNameInput.classList.remove('error');
     }
 });
 
-renderTasks();
+plantSpeciesInput.addEventListener('input', () => {
+    if (speciesError.textContent && plantSpeciesInput.value.trim()) {
+        speciesError.textContent = '';
+        plantSpeciesInput.classList.remove('error');
+    }
+});
+
+plantLocationInput.addEventListener('input', () => {
+    if (locationError.textContent && plantLocationInput.value.trim()) {
+        locationError.textContent = '';
+        plantLocationInput.classList.remove('error');
+    }
+});
+
+// Global functions for button event handlers
+window.editPlant = editPlant;
+window.deletePlant = deletePlant;
+
+// Initial render
+renderPlants();
