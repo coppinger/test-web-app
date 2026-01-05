@@ -122,6 +122,103 @@ function addXP(amount) {
     return data.level > oldLevel;
 }
 
+// Plant watering system
+function getWateringFrequencyOptions() {
+    return {
+        daily: { days: 1, label: 'Daily' },
+        weekly: { days: 7, label: 'Weekly' },
+        biweekly: { days: 14, label: 'Bi-weekly' },
+        monthly: { days: 30, label: 'Monthly' }
+    };
+}
+
+function calculateNextWateringDate(lastWatered, frequency) {
+    if (!lastWatered) return new Date();
+    
+    const lastDate = new Date(lastWatered);
+    const frequencyOptions = getWateringFrequencyOptions();
+    const days = frequencyOptions[frequency]?.days || 7;
+    
+    const nextDate = new Date(lastDate);
+    nextDate.setDate(nextDate.getDate() + days);
+    return nextDate;
+}
+
+function isPlantNeedingWater(plant) {
+    if (!plant.plantInfo) return false;
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const nextWatering = calculateNextWateringDate(plant.plantInfo.lastWatered, plant.plantInfo.wateringFrequency);
+    nextWatering.setHours(0, 0, 0, 0);
+    
+    return nextWatering <= today;
+}
+
+function isPlantOverdue(plant) {
+    if (!plant.plantInfo) return false;
+    
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    
+    const nextWatering = calculateNextWateringDate(plant.plantInfo.lastWatered, plant.plantInfo.wateringFrequency);
+    nextWatering.setHours(0, 0, 0, 0);
+    
+    return nextWatering < today;
+}
+
+function waterPlant(taskIndex) {
+    const task = tasks[taskIndex];
+    if (!task.plantInfo) return;
+    
+    task.plantInfo.lastWatered = new Date().toISOString();
+    localStorage.setItem('tasks', JSON.stringify(tasks));
+    
+    renderTasks();
+    announceToScreenReader(`Plant watered! Next watering: ${formatDate(calculateNextWateringDate(task.plantInfo.lastWatered, task.plantInfo.wateringFrequency))}`);
+}
+
+function formatDate(date) {
+    return date.toLocaleDateString('en-US', { 
+        weekday: 'short', 
+        month: 'short', 
+        day: 'numeric' 
+    });
+}
+
+function showWateringReminders() {
+    const plantsNeedingWater = tasks.filter(task => task.plantInfo && isPlantNeedingWater(task));
+    
+    if (plantsNeedingWater.length === 0) return;
+    
+    let reminder = document.querySelector('.watering-reminder');
+    if (reminder) reminder.remove();
+    
+    reminder = document.createElement('div');
+    reminder.className = 'watering-reminder';
+    
+    const plantNames = plantsNeedingWater.map(p => p.text).join(', ');
+    const verb = plantsNeedingWater.length === 1 ? 'needs' : 'need';
+    
+    reminder.innerHTML = `
+        <div class="reminder-content">
+            <span class="reminder-icon">💧</span>
+            <span class="reminder-text">${plantsNeedingWater.length} plant${plantsNeedingWater.length > 1 ? 's' : ''} ${verb} watering: ${plantNames}</span>
+            <button class="reminder-close" onclick="this.parentElement.parentElement.remove()">×</button>
+        </div>
+    `;
+    
+    const container = document.querySelector('.container');
+    const gamificationHeader = document.querySelector('.gamification-header');
+    if (gamificationHeader) {
+        gamificationHeader.after(reminder);
+    } else {
+        const h1 = container.querySelector('h1');
+        h1.after(reminder);
+    }
+}
+
 // Achievement definitions
 const ACHIEVEMENTS = [
     {
@@ -282,6 +379,17 @@ function renderTasks() {
             const li = document.createElement('li');
             li.className = 'task-item';
             if (task.completed) li.classList.add('completed');
+            
+            // Add plant styling if it's a plant task
+            if (task.plantInfo) {
+                li.classList.add('plant-task');
+                if (isPlantOverdue(task)) {
+                    li.classList.add('overdue');
+                } else if (isPlantNeedingWater(task)) {
+                    li.classList.add('needs-water');
+                }
+            }
+            
             li.setAttribute('role', 'listitem');
 
             // Checkbox for completion toggle
@@ -300,6 +408,51 @@ function renderTasks() {
             label.textContent = task.text;
             if (task.completed) label.classList.add('completed');
 
+            // Plant info and controls
+            const controls = document.createElement('div');
+            controls.className = 'task-controls';
+
+            if (task.plantInfo) {
+                const plantInfo = document.createElement('div');
+                plantInfo.className = 'plant-info';
+                
+                const nextWatering = calculateNextWateringDate(task.plantInfo.lastWatered, task.plantInfo.wateringFrequency);
+                const frequencyOptions = getWateringFrequencyOptions();
+                const frequencyLabel = frequencyOptions[task.plantInfo.wateringFrequency]?.label || 'Weekly';
+                
+                let statusText;
+                let statusClass;
+                
+                if (isPlantOverdue(task)) {
+                    const daysPast = Math.floor((new Date() - nextWatering) / (1000 * 60 * 60 * 24));
+                    statusText = `Overdue by ${daysPast} day${daysPast > 1 ? 's' : ''}`;
+                    statusClass = 'overdue';
+                } else if (isPlantNeedingWater(task)) {
+                    statusText = 'Water today';
+                    statusClass = 'due-today';
+                } else {
+                    statusText = `Next: ${formatDate(nextWatering)}`;
+                    statusClass = 'upcoming';
+                }
+                
+                plantInfo.innerHTML = `
+                    <div class="plant-frequency">🌱 ${frequencyLabel}</div>
+                    <div class="plant-status ${statusClass}">${statusText}</div>
+                `;
+                
+                const waterBtn = document.createElement('button');
+                waterBtn.className = 'water-btn';
+                waterBtn.innerHTML = '💧 Water';
+                waterBtn.setAttribute('aria-label', `Water plant: ${task.text}`);
+                waterBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    waterPlant(index);
+                });
+                
+                controls.appendChild(plantInfo);
+                controls.appendChild(waterBtn);
+            }
+
             // Delete button
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
@@ -314,21 +467,101 @@ function renderTasks() {
                 }
             });
 
+            controls.appendChild(deleteBtn);
+
             li.appendChild(checkbox);
             li.appendChild(label);
-            li.appendChild(deleteBtn);
+            li.appendChild(controls);
             taskList.appendChild(li);
         });
     }
 
     // Update gamification UI after rendering tasks
     updateGamificationUI();
+    showWateringReminders();
+}
+
+function showPlantConfigDialog(taskIndex) {
+    const task = tasks[taskIndex];
+    const frequencies = getWateringFrequencyOptions();
+    
+    const dialog = document.createElement('div');
+    dialog.className = 'plant-config-dialog';
+    dialog.innerHTML = `
+        <div class="dialog-content">
+            <h3>Configure Plant: ${task.text}</h3>
+            <div class="config-group">
+                <label for="watering-frequency">Watering Frequency:</label>
+                <select id="watering-frequency">
+                    ${Object.entries(frequencies).map(([key, freq]) => 
+                        `<option value="${key}" ${task.plantInfo?.wateringFrequency === key ? 'selected' : ''}>${freq.label}</option>`
+                    ).join('')}
+                </select>
+            </div>
+            <div class="config-group">
+                <label for="last-watered">Last Watered:</label>
+                <input type="date" id="last-watered" value="${task.plantInfo?.lastWatered ? new Date(task.plantInfo.lastWatered).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]}">
+            </div>
+            <div class="dialog-actions">
+                <button onclick="savePlantConfig(${taskIndex})">Save</button>
+                <button onclick="removePlantConfig(${taskIndex})">Remove Plant Info</button>
+                <button onclick="closeDialog()">Cancel</button>
+            </div>
+        </div>
+    `;
+    
+    document.body.appendChild(dialog);
+}
+
+function savePlantConfig(taskIndex) {
+    const frequency = document.getElementById('watering-frequency').value;
+    const lastWatered = document.getElementById('last-watered').value;
+    
+    if (!tasks[taskIndex].plantInfo) {
+        tasks[taskIndex].plantInfo = {};
+    }
+    
+    tasks[taskIndex].plantInfo.wateringFrequency = frequency;
+    tasks[taskIndex].plantInfo.lastWatered = new Date(lastWatered).toISOString();
+    
+    localStorage.setItem('tasks', JSON.stringify(tasks));
+    closeDialog();
+    renderTasks();
+    announceToScreenReader('Plant configuration saved');
+}
+
+function removePlantConfig(taskIndex) {
+    delete tasks[taskIndex].plantInfo;
+    localStorage.setItem('tasks', JSON.stringify(tasks));
+    closeDialog();
+    renderTasks();
+    announceToScreenReader('Plant information removed');
+}
+
+function closeDialog() {
+    const dialog = document.querySelector('.plant-config-dialog');
+    if (dialog) dialog.remove();
 }
 
 function addTask() {
     const task = taskInput.value.trim();
     if (task) {
-        tasks.push({ text: task, completed: false, createdAt: new Date().toISOString() });
+        const newTask = { 
+            text: task, 
+            completed: false, 
+            createdAt: new Date().toISOString() 
+        };
+        
+        // Check if this looks like a plant task
+        const plantKeywords = ['plant', 'flower', 'herb', 'fern', 'cactus', 'succulent', 'tree', 'garden', 'pot', 'watering', 'water'];
+        if (plantKeywords.some(keyword => task.toLowerCase().includes(keyword))) {
+            newTask.plantInfo = {
+                wateringFrequency: 'weekly',
+                lastWatered: new Date().toISOString()
+            };
+        }
+        
+        tasks.push(newTask);
         localStorage.setItem('tasks', JSON.stringify(tasks));
 
         // Update gamification stats
@@ -558,55 +791,3 @@ function toggleAchievementsPanel() {
                         <div class="progress-bar-small">
                             <div class="progress-fill" style="width: ${progressPercent}%"></div>
                         </div>
-                        <div class="progress-text">${progress.current}/${progress.target}</div>
-                    </div>
-                ` : `
-                    <div class="unlocked-date">Unlocked ${new Date(data.achievements.find(a => a.id === achievement.id).unlockedAt).toLocaleDateString()}</div>
-                `}
-            </div>
-        `;
-    });
-
-    achievementsHTML += '</div>';
-    panel.innerHTML = achievementsHTML;
-    document.body.appendChild(panel);
-}
-
-// Handle global keyboard navigation
-document.addEventListener('keydown', (e) => {
-    if (e.target === taskInput || e.target === addBtn) return;
-    
-    const taskItems = document.querySelectorAll('.task-item');
-    
-    if (e.key === 'Tab' && !e.shiftKey && taskItems.length > 0) {
-        if (document.activeElement !== taskItems[taskItems.length - 1]) return;
-        // Let natural tab behavior work
-    }
-    
-    // If no task is focused and arrow keys are pressed, focus first task
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && taskItems.length > 0 && currentFocus === -1) {
-        e.preventDefault();
-        taskItems[0].focus();
-    }
-});
-
-addBtn.addEventListener('click', addTask);
-addBtn.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        addTask();
-    }
-});
-
-taskInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') addTask();
-});
-
-// Focus management
-taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
-    }
-});
-
-renderTasks();
