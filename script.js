@@ -28,14 +28,28 @@ function renderTasks() {
             li.className = 'task-item';
             li.setAttribute('role', 'listitem');
             
+            const toggleBtn = document.createElement('button');
+            toggleBtn.className = 'toggle-btn';
+            toggleBtn.innerHTML = task.completed ? '✓' : '○';
+            toggleBtn.setAttribute('aria-label', `Mark task as ${task.completed ? 'incomplete' : 'complete'}: ${task.text}`);
+            toggleBtn.setAttribute('aria-pressed', task.completed.toString());
+            toggleBtn.setAttribute('tabindex', '0');
+            toggleBtn.addEventListener('click', () => toggleTask(index));
+            toggleBtn.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggleTask(index);
+                }
+            });
+            
             const taskSpan = document.createElement('span');
-            taskSpan.textContent = task;
-            taskSpan.className = 'task-text';
+            taskSpan.textContent = task.text;
+            taskSpan.className = `task-text ${task.completed ? 'completed' : ''}`;
             
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
             deleteBtn.textContent = 'Delete';
-            deleteBtn.setAttribute('aria-label', `Delete task: ${task}`);
+            deleteBtn.setAttribute('aria-label', `Delete task: ${task.text}`);
             deleteBtn.setAttribute('tabindex', '0');
             deleteBtn.addEventListener('click', () => deleteTask(index));
             deleteBtn.addEventListener('keydown', (e) => {
@@ -45,6 +59,7 @@ function renderTasks() {
                 }
             });
             
+            li.appendChild(toggleBtn);
             li.appendChild(taskSpan);
             li.appendChild(deleteBtn);
             taskList.appendChild(li);
@@ -68,7 +83,7 @@ function addTask() {
 }
 
 function deleteTask(index) {
-    const deletedTask = tasks[index];
+    const deletedTask = tasks[index].text;
     tasks.splice(index, 1);
     localStorage.setItem('tasks', JSON.stringify(tasks));
     currentFocus = Math.max(0, Math.min(currentFocus, tasks.length - 1));
@@ -80,6 +95,8 @@ function deleteTask(index) {
 function toggleTask(index) {
     tasks[index].completed = !tasks[index].completed;
     localStorage.setItem('tasks', JSON.stringify(tasks));
+    const status = tasks[index].completed ? 'completed' : 'incomplete';
+    announceToScreenReader(`Task marked as ${status}: ${tasks[index].text}`);
     renderTasks();
 }
 
