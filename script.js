@@ -14,6 +14,62 @@ function announceToScreenReader(message) {
     }, 1000);
 }
 
+function enterEditMode(taskSpan, index) {
+    if (taskSpan.classList.contains('editing')) return;
+    
+    const currentText = tasks[index].text;
+    taskSpan.classList.add('editing');
+    
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'edit-input';
+    input.value = currentText;
+    input.setAttribute('aria-label', `Edit task: ${currentText}`);
+    
+    taskSpan.textContent = '';
+    taskSpan.appendChild(input);
+    input.focus();
+    input.select();
+    
+    announceToScreenReader(`Edit mode activated for task: ${currentText}`);
+    
+    function saveEdit() {
+        const newText = input.value.trim();
+        if (newText && newText !== currentText) {
+            tasks[index].text = newText;
+            localStorage.setItem('tasks', JSON.stringify(tasks));
+            announceToScreenReader(`Task updated: ${newText}`);
+        } else if (!newText) {
+            announceToScreenReader('Edit cancelled - empty task not allowed');
+        } else {
+            announceToScreenReader('Edit cancelled - no changes made');
+        }
+        exitEditMode(taskSpan, index);
+    }
+    
+    function cancelEdit() {
+        announceToScreenReader(`Edit cancelled for task: ${currentText}`);
+        exitEditMode(taskSpan, index);
+    }
+    
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            saveEdit();
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelEdit();
+        }
+    });
+    
+    input.addEventListener('blur', saveEdit);
+}
+
+function exitEditMode(taskSpan, index) {
+    taskSpan.classList.remove('editing');
+    taskSpan.textContent = tasks[index].text;
+}
+
 function renderTasks() {
     taskList.innerHTML = '';
     if (tasks.length === 0) {
@@ -29,13 +85,27 @@ function renderTasks() {
             li.setAttribute('role', 'listitem');
             
             const taskSpan = document.createElement('span');
-            taskSpan.textContent = task;
+            taskSpan.textContent = task.text;
             taskSpan.className = 'task-text';
+            taskSpan.setAttribute('aria-label', `Task: ${task.text}. Double-click to edit.`);
+            
+            // Add double-click event for editing
+            taskSpan.addEventListener('dblclick', () => {
+                enterEditMode(taskSpan, index);
+            });
+            
+            // Add keyboard support for editing
+            taskSpan.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !taskSpan.classList.contains('editing')) {
+                    e.preventDefault();
+                    enterEditMode(taskSpan, index);
+                }
+            });
             
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
             deleteBtn.textContent = 'Delete';
-            deleteBtn.setAttribute('aria-label', `Delete task: ${task}`);
+            deleteBtn.setAttribute('aria-label', `Delete task: ${task.text}`);
             deleteBtn.setAttribute('tabindex', '0');
             deleteBtn.addEventListener('click', () => deleteTask(index));
             deleteBtn.addEventListener('keydown', (e) => {
@@ -74,7 +144,7 @@ function deleteTask(index) {
     currentFocus = Math.max(0, Math.min(currentFocus, tasks.length - 1));
     if (tasks.length === 0) currentFocus = -1;
     renderTasks();
-    announceToScreenReader(`Task deleted: ${deletedTask}. ${tasks.length} tasks remaining`);
+    announceToScreenReader(`Task deleted: ${deletedTask.text}. ${tasks.length} tasks remaining`);
 }
 
 function toggleTask(index) {

@@ -87,11 +87,39 @@ h1 {
 .task-text {
     flex: 1;
     user-select: none;
+    padding: 4px;
+    border-radius: 4px;
+    transition: background-color 0.2s ease;
+}
+
+.task-text:hover {
+    background-color: #e9ecef;
+}
+
+.task-text.editing {
+    background-color: #fff3cd;
+    user-select: auto;
 }
 
 .task-text.completed {
     text-decoration: line-through;
     color: #6c757d;
+}
+
+.edit-input {
+    width: 100%;
+    padding: 4px 8px;
+    border: 2px solid #007bff;
+    border-radius: 4px;
+    background-color: white;
+    font-size: inherit;
+    font-family: inherit;
+}
+
+.edit-input:focus {
+    outline: none;
+    border-color: #0056b3;
+    box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
 }
 
 .delete-btn {
