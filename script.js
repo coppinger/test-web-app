@@ -29,6 +29,10 @@ function initializeGamification() {
         stats: {
             totalTasksCompleted: 0,
             totalTasksCreated: 0,
+            plantsWatered: 0,
+            plantsFertilized: 0,
+            plantPhotosUploaded: 0,
+            plantsAdded: 0,
             joinedAt: new Date().toISOString()
         },
         settings: {
@@ -122,8 +126,71 @@ function addXP(amount) {
     return data.level > oldLevel;
 }
 
+// Plant care functions
+function awardPlantCareXP(action, plantName = '') {
+    const data = getGamificationData();
+    let xpGain = 0;
+    let message = '';
+
+    switch(action) {
+        case 'watering':
+            xpGain = 15;
+            data.stats.plantsWatered++;
+            message = `Plant watered! +${xpGain} XP`;
+            break;
+        case 'fertilizing':
+            xpGain = 20;
+            data.stats.plantsFertilized++;
+            message = `Plant fertilized! +${xpGain} XP`;
+            break;
+        case 'photo':
+            xpGain = 10;
+            data.stats.plantPhotosUploaded++;
+            message = `Plant photo uploaded! +${xpGain} XP`;
+            break;
+        case 'plant_added':
+            xpGain = 25;
+            data.stats.plantsAdded++;
+            message = `New plant added! +${xpGain} XP`;
+            break;
+    }
+
+    if (xpGain > 0) {
+        const leveledUp = addXP(xpGain);
+        checkAchievements();
+        announceToScreenReader(message + (leveledUp ? '. Level up!' : ''));
+        
+        // Show plant-specific XP animation
+        showPlantXPAnimation(xpGain, action);
+    }
+}
+
+function showPlantXPAnimation(xp, action) {
+    const xpLabel = document.createElement('div');
+    xpLabel.className = 'plant-xp-animation';
+    
+    const actionEmojis = {
+        watering: '💧',
+        fertilizing: '🌱',
+        photo: '📸',
+        plant_added: '🌿'
+    };
+    
+    xpLabel.innerHTML = `${actionEmojis[action]} +${xp} XP`;
+    
+    // Position it near the top of the screen
+    xpLabel.style.position = 'fixed';
+    xpLabel.style.top = '20px';
+    xpLabel.style.right = '20px';
+    xpLabel.style.zIndex = '9999';
+    
+    document.body.appendChild(xpLabel);
+    setTimeout(() => xpLabel.remove(), 2000);
+}
+
 // Achievement definitions
 const ACHIEVEMENTS = [
+    // Task-based achievements
     {
         id: 'first-steps',
         name: 'First Steps',
@@ -215,6 +282,91 @@ const ACHIEVEMENTS = [
             const diffDays = Math.floor((now - joinDate) / (1000 * 60 * 60 * 24));
             return diffDays >= 30;
         }
+    },
+    // Plant-specific achievements
+    {
+        id: 'green-thumb',
+        name: 'Green Thumb',
+        description: 'Water your first plant',
+        icon: '🌱',
+        check: (data) => data.stats.plantsWatered >= 1
+    },
+    {
+        id: 'plant-parent',
+        name: 'Plant Parent',
+        description: 'Add 5 plants to your collection',
+        icon: '🪴',
+        check: (data) => data.stats.plantsAdded >= 5
+    },
+    {
+        id: 'urban-jungle',
+        name: 'Urban Jungle',
+        description: 'Add 20 plants to your collection',
+        icon: '🌿',
+        check: (data) => data.stats.plantsAdded >= 20
+    },
+    {
+        id: 'water-master',
+        name: 'Water Master',
+        description: 'Water plants 50 times',
+        icon: '💧',
+        check: (data) => data.stats.plantsWatered >= 50
+    },
+    {
+        id: 'fertilizer-pro',
+        name: 'Fertilizer Pro',
+        description: 'Fertilize plants 25 times',
+        icon: '🌾',
+        check: (data) => data.stats.plantsFertilized >= 25
+    },
+    {
+        id: 'photographer',
+        name: 'Plant Photographer',
+        description: 'Upload 30 plant photos',
+        icon: '📸',
+        check: (data) => data.stats.plantPhotosUploaded >= 30
+    },
+    {
+        id: 'botanist',
+        name: 'Botanist',
+        description: 'Water plants 100 times',
+        icon: '🔬',
+        check: (data) => data.stats.plantsWatered >= 100
+    },
+    {
+        id: 'plant-whisperer',
+        name: 'Plant Whisperer',
+        description: 'Complete 50 plant care actions',
+        icon: '🗣️',
+        check: (data) => (data.stats.plantsWatered + data.stats.plantsFertilized + data.stats.plantPhotosUploaded) >= 50
+    },
+    {
+        id: 'nurturing-soul',
+        name: 'Nurturing Soul',
+        description: 'Fertilize plants 50 times',
+        icon: '💚',
+        check: (data) => data.stats.plantsFertilized >= 50
+    },
+    {
+        id: 'garden-master',
+        name: 'Garden Master',
+        description: 'Complete 100 plant care actions',
+        icon: '🏡',
+        check: (data) => (data.stats.plantsWatered + data.stats.plantsFertilized + data.stats.plantPhotosUploaded) >= 100
+    },
+    {
+        id: 'plant-collector',
+        name: 'Plant Collector',
+        description: 'Add 50 plants to your collection',
+        icon: '🌺',
+        check: (data) => data.stats.plantsAdded >= 50
+    },
+    {
+        id: 'nature-lover',
+        name: 'Nature Lover',
+        description: 'Upload 100 plant photos',
+        icon: '🌼',
+        check: (data) => data.stats.plantPhotosUploaded >= 100
     }
 ];
 
@@ -239,6 +391,7 @@ function checkAchievements() {
 function getAchievementProgress(achievement) {
     const data = getGamificationData();
 
+    // Task-based achievements
     if (achievement.id === 'first-steps') return { current: data.stats.totalTasksCompleted, target: 1 };
     if (achievement.id === 'getting-started') return { current: data.stats.totalTasksCompleted, target: 10 };
     if (achievement.id === 'productivity-pro') return { current: data.stats.totalTasksCompleted, target: 50 };
@@ -254,6 +407,26 @@ function getAchievementProgress(achievement) {
         const diffDays = Math.floor((now - joinDate) / (1000 * 60 * 60 * 24));
         return { current: diffDays, target: 30 };
     }
+
+    // Plant-based achievements
+    if (achievement.id === 'green-thumb') return { current: data.stats.plantsWatered, target: 1 };
+    if (achievement.id === 'plant-parent') return { current: data.stats.plantsAdded, target: 5 };
+    if (achievement.id === 'urban-jungle') return { current: data.stats.plantsAdded, target: 20 };
+    if (achievement.id === 'water-master') return { current: data.stats.plantsWatered, target: 50 };
+    if (achievement.id === 'fertilizer-pro') return { current: data.stats.plantsFertilized, target: 25 };
+    if (achievement.id === 'photographer') return { current: data.stats.plantPhotosUploaded, target: 30 };
+    if (achievement.id === 'botanist') return { current: data.stats.plantsWatered, target: 100 };
+    if (achievement.id === 'plant-whisperer') {
+        const totalActions = data.stats.plantsWatered + data.stats.plantsFertilized + data.stats.plantPhotosUploaded;
+        return { current: totalActions, target: 50 };
+    }
+    if (achievement.id === 'nurturing-soul') return { current: data.stats.plantsFertilized, target: 50 };
+    if (achievement.id === 'garden-master') {
+        const totalActions = data.stats.plantsWatered + data.stats.plantsFertilized + data.stats.plantPhotosUploaded;
+        return { current: totalActions, target: 100 };
+    }
+    if (achievement.id === 'plant-collector') return { current: data.stats.plantsAdded, target: 50 };
+    if (achievement.id === 'nature-lover') return { current: data.stats.plantPhotosUploaded, target: 100 };
 
     return { current: 0, target: 1 };
 }
@@ -419,6 +592,15 @@ function updateGamificationUI() {
     const requiredXP = nextLevelXP - currentLevelXP;
     const progressPercent = Math.min(100, (progressXP / requiredXP) * 100);
 
+    // Count plant and task achievements separately
+    const plantAchievements = data.achievements.filter(a => 
+        ACHIEVEMENTS.find(ach => ach.id === a.id && ['green-thumb', 'plant-parent', 'urban-jungle', 'water-master', 'fertilizer-pro', 'photographer', 'botanist', 'plant-whisperer', 'nurturing-soul', 'garden-master', 'plant-collector', 'nature-lover'].includes(ach.id))
+    ).length;
+    
+    const totalPlantAchievements = ACHIEVEMENTS.filter(ach => 
+        ['green-thumb', 'plant-parent', 'urban-jungle', 'water-master', 'fertilizer-pro', 'photographer', 'botanist', 'plant-whisperer', 'nurturing-soul', 'garden-master', 'plant-collector', 'nature-lover'].includes(ach.id)
+    ).length;
+
     header.innerHTML = `
         <div class="stats-row">
             <div class="stat-item">
@@ -437,8 +619,12 @@ function updateGamificationUI() {
                 <span class="stat-label">Daily Goal:</span>
                 <span class="stat-value">${data.dailyGoal.todayCount}/${data.dailyGoal.target}</span>
             </div>
+            <div class="stat-item">
+                <span class="stat-label">🌱 Plants:</span>
+                <span class="stat-value">${data.stats.plantsAdded || 0}</span>
+            </div>
             <button class="achievements-btn" onclick="toggleAchievementsPanel()">
-                🏆 ${data.achievements.length}/${ACHIEVEMENTS.length}
+                🏆 ${data.achievements.length}/${ACHIEVEMENTS.length} (🌿 ${plantAchievements}/${totalPlantAchievements})
             </button>
         </div>
         <div class="level-progress">
@@ -541,72 +727,24 @@ function toggleAchievementsPanel() {
     const data = getGamificationData();
     const unlockedIds = data.achievements.map(a => a.id);
 
-    let achievementsHTML = '<h2>Achievements 🏆</h2><button class="close-btn" onclick="toggleAchievementsPanel()">×</button><div class="achievements-grid">';
+    // Separate achievements by category
+    const taskAchievements = ACHIEVEMENTS.filter(ach => 
+        !['green-thumb', 'plant-parent', 'urban-jungle', 'water-master', 'fertilizer-pro', 'photographer', 'botanist', 'plant-whisperer', 'nurturing-soul', 'garden-master', 'plant-collector', 'nature-lover'].includes(ach.id)
+    );
+    
+    const plantAchievements = ACHIEVEMENTS.filter(ach => 
+        ['green-thumb', 'plant-parent', 'urban-jungle', 'water-master', 'fertilizer-pro', 'photographer', 'botanist', 'plant-whisperer', 'nurturing-soul', 'garden-master', 'plant-collector', 'nature-lover'].includes(ach.id)
+    );
 
-    ACHIEVEMENTS.forEach(achievement => {
+    let achievementsHTML = '<h2>Achievements 🏆</h2><button class="close-btn" onclick="toggleAchievementsPanel()">×</button>';
+    
+    // Task achievements section
+    achievementsHTML += '<h3>📋 Task Achievements</h3><div class="achievements-grid">';
+    taskAchievements.forEach(achievement => {
         const isUnlocked = unlockedIds.includes(achievement.id);
         const progress = getAchievementProgress(achievement);
         const progressPercent = Math.min(100, (progress.current / progress.target) * 100);
 
         achievementsHTML += `
             <div class="achievement-card ${isUnlocked ? 'unlocked' : 'locked'}">
-                <div class="achievement-icon">${isUnlocked ? achievement.icon : '🔒'}</div>
-                <h3>${achievement.name}</h3>
-                <p>${achievement.description}</p>
-                ${!isUnlocked ? `
-                    <div class="achievement-progress">
-                        <div class="progress-bar-small">
-                            <div class="progress-fill" style="width: ${progressPercent}%"></div>
-                        </div>
-                        <div class="progress-text">${progress.current}/${progress.target}</div>
-                    </div>
-                ` : `
-                    <div class="unlocked-date">Unlocked ${new Date(data.achievements.find(a => a.id === achievement.id).unlockedAt).toLocaleDateString()}</div>
-                `}
-            </div>
-        `;
-    });
-
-    achievementsHTML += '</div>';
-    panel.innerHTML = achievementsHTML;
-    document.body.appendChild(panel);
-}
-
-// Handle global keyboard navigation
-document.addEventListener('keydown', (e) => {
-    if (e.target === taskInput || e.target === addBtn) return;
-    
-    const taskItems = document.querySelectorAll('.task-item');
-    
-    if (e.key === 'Tab' && !e.shiftKey && taskItems.length > 0) {
-        if (document.activeElement !== taskItems[taskItems.length - 1]) return;
-        // Let natural tab behavior work
-    }
-    
-    // If no task is focused and arrow keys are pressed, focus first task
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && taskItems.length > 0 && currentFocus === -1) {
-        e.preventDefault();
-        taskItems[0].focus();
-    }
-});
-
-addBtn.addEventListener('click', addTask);
-addBtn.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        addTask();
-    }
-});
-
-taskInput.addEventListener('keypress', (e) => {
-    if (e.key === 'Enter') addTask();
-});
-
-// Focus management
-taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
-    }
-});
-
-renderTasks();
+                <div class="achievement-icon">${isUnlocked ? achievement.icon : '🔒'}
