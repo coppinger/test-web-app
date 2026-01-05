@@ -7,15 +7,27 @@ let tasks = JSON.parse(localStorage.getItem('tasks')) || [];
 
 function renderTasks() {
     taskList.innerHTML = '';
-    tasks.forEach((task, index) => {
-        const li = document.createElement('li');
-        li.className = 'task-item';
-        li.innerHTML = `
-            <span>${task}</span>
-            <button class="delete-btn" onclick="deleteTask(${index})">Delete</button>
+    
+    if (tasks.length === 0) {
+        const emptyState = document.createElement('div');
+        emptyState.className = 'empty-state';
+        emptyState.innerHTML = `
+            <h3>Welcome to your Task Manager!</h3>
+            <p>You don't have any tasks yet. Start by adding your first task above to get organized and stay productive.</p>
+            <p>✨ Add a task to get started!</p>
         `;
-        taskList.appendChild(li);
-    });
+        taskList.appendChild(emptyState);
+    } else {
+        tasks.forEach((task, index) => {
+            const li = document.createElement('li');
+            li.className = 'task-item';
+            li.innerHTML = `
+                <span>${task}</span>
+                <button class="delete-btn" onclick="deleteTask(${index})">Delete</button>
+            `;
+            taskList.appendChild(li);
+        });
+    }
 }
 
 function addTask() {
