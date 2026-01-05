@@ -8,6 +8,28 @@
 </head>
 <body>
     <div class="container">
+        <div class="gamification-header">
+            <div class="level-info">
+                <div class="level-display">
+                    <span class="level-label">Level</span>
+                    <span class="level-number" id="levelNumber">1</span>
+                </div>
+                <div class="xp-info">
+                    <div class="xp-bar">
+                        <div class="xp-progress" id="xpProgress"></div>
+                    </div>
+                    <div class="xp-text">
+                        <span id="currentXP">0</span> / <span id="nextLevelXP">100</span> XP
+                    </div>
+                </div>
+            </div>
+            <div class="streak-info" id="streakInfo">
+                <div class="streak-icon">🔥</div>
+                <div class="streak-text">
+                    <span id="streakCount">0</span> day streak
+                </div>
+            </div>
+        </div>
         <h1>Task Master</h1>
         <div class="add-task">
             <label for="taskInput" class="sr-only">New task</label>
