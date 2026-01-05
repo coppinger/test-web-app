@@ -27,28 +27,73 @@ function renderTasks() {
             const li = document.createElement('li');
             li.className = 'task-item';
             li.setAttribute('role', 'listitem');
+            li.setAttribute('tabindex', '0');
+            li.setAttribute('aria-label', `Task ${index + 1} of ${tasks.length}: ${task.text || task}`);
+            li.setAttribute('data-index', index);
             
             const taskSpan = document.createElement('span');
-            taskSpan.textContent = task;
+            taskSpan.textContent = task.text || task;
             taskSpan.className = 'task-text';
             
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
             deleteBtn.textContent = 'Delete';
-            deleteBtn.setAttribute('aria-label', `Delete task: ${task}`);
-            deleteBtn.setAttribute('tabindex', '0');
-            deleteBtn.addEventListener('click', () => deleteTask(index));
+            deleteBtn.setAttribute('aria-label', `Delete task: ${task.text || task}`);
+            deleteBtn.setAttribute('tabindex', '-1');
+            deleteBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                deleteTask(index);
+            });
             deleteBtn.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
+                    e.stopPropagation();
                     deleteTask(index);
                 }
+            });
+            
+            // Add task item event listeners
+            li.addEventListener('keydown', handleTaskKeyDown);
+            li.addEventListener('focus', () => {
+                currentFocus = index;
+                announceToScreenReader(`Task ${index + 1} of ${tasks.length}: ${task.text || task}`);
             });
             
             li.appendChild(taskSpan);
             li.appendChild(deleteBtn);
             taskList.appendChild(li);
         });
+    }
+}
+
+function handleTaskKeyDown(e) {
+    const taskItems = document.querySelectorAll('.task-item');
+    const currentIndex = parseInt(e.currentTarget.getAttribute('data-index'));
+    
+    switch(e.key) {
+        case 'ArrowDown':
+            e.preventDefault();
+            const nextIndex = (currentIndex + 1) % taskItems.length;
+            taskItems[nextIndex].focus();
+            break;
+            
+        case 'ArrowUp':
+            e.preventDefault();
+            const prevIndex = currentIndex === 0 ? taskItems.length - 1 : currentIndex - 1;
+            taskItems[prevIndex].focus();
+            break;
+            
+        case 'Delete':
+        case 'Backspace':
+            e.preventDefault();
+            deleteTask(currentIndex);
+            break;
+            
+        case 'Enter':
+        case ' ':
+            e.preventDefault();
+            toggleTask(currentIndex);
+            break;
     }
 }
 
@@ -71,16 +116,45 @@ function deleteTask(index) {
     const deletedTask = tasks[index];
     tasks.splice(index, 1);
     localStorage.setItem('tasks', JSON.stringify(tasks));
-    currentFocus = Math.max(0, Math.min(currentFocus, tasks.length - 1));
-    if (tasks.length === 0) currentFocus = -1;
+    
     renderTasks();
-    announceToScreenReader(`Task deleted: ${deletedTask}. ${tasks.length} tasks remaining`);
+    
+    // Focus management after deletion
+    const taskItems = document.querySelectorAll('.task-item');
+    if (taskItems.length > 0) {
+        const newFocusIndex = Math.min(index, taskItems.length - 1);
+        setTimeout(() => {
+            taskItems[newFocusIndex].focus();
+        }, 0);
+    } else {
+        currentFocus = -1;
+        taskInput.focus();
+    }
+    
+    announceToScreenReader(`Task deleted: ${deletedTask.text || deletedTask}. ${tasks.length} tasks remaining`);
 }
 
 function toggleTask(index) {
     tasks[index].completed = !tasks[index].completed;
     localStorage.setItem('tasks', JSON.stringify(tasks));
-    renderTasks();
+    
+    const taskItems = document.querySelectorAll('.task-item');
+    const currentItem = taskItems[index];
+    const taskText = currentItem.querySelector('.task-text');
+    
+    if (tasks[index].completed) {
+        taskText.classList.add('completed');
+        announceToScreenReader(`Task completed: ${tasks[index].text}`);
+    } else {
+        taskText.classList.remove('completed');
+        announceToScreenReader(`Task uncompleted: ${tasks[index].text}`);
+    }
+    
+    // Update aria-label to reflect completion status
+    const status = tasks[index].completed ? 'completed' : 'incomplete';
+    currentItem.setAttribute('aria-label', `${status} task ${index + 1} of ${tasks.length}: ${tasks[index].text}`);
+    
+    localStorage.setItem('tasks', JSON.stringify(tasks));
 }
 
 // Handle global keyboard navigation
@@ -89,15 +163,14 @@ document.addEventListener('keydown', (e) => {
     
     const taskItems = document.querySelectorAll('.task-item');
     
-    if (e.key === 'Tab' && !e.shiftKey && taskItems.length > 0) {
-        if (document.activeElement !== taskItems[taskItems.length - 1]) return;
-        // Let natural tab behavior work
-    }
-    
     // If no task is focused and arrow keys are pressed, focus first task
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && taskItems.length > 0 && currentFocus === -1) {
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && taskItems.length > 0 && !document.querySelector('.task-item:focus')) {
         e.preventDefault();
-        taskItems[0].focus();
+        if (e.key === 'ArrowDown') {
+            taskItems[0].focus();
+        } else {
+            taskItems[taskItems.length - 1].focus();
+        }
     }
 });
 
@@ -113,10 +186,13 @@ taskInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') addTask();
 });
 
-// Focus management
 taskInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-        // Allow natural tab flow
+    if (e.key === 'ArrowDown') {
+        const taskItems = document.querySelectorAll('.task-item');
+        if (taskItems.length > 0) {
+            e.preventDefault();
+            taskItems[0].focus();
+        }
     }
 });
 

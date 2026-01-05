@@ -72,6 +72,7 @@ h1 {
     align-items: center;
     cursor: pointer;
     transition: background-color 0.2s ease;
+    position: relative;
 }
 
 .task-item:hover {
@@ -79,19 +80,42 @@ h1 {
 }
 
 .task-item:focus {
-    outline: 2px solid #007bff;
-    outline-offset: -2px;
+    outline: 3px solid #007bff;
+    outline-offset: -3px;
     background-color: #e3f2fd;
+    z-index: 1;
+}
+
+.task-item:focus::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: #007bff;
+}
+
+.task-item:focus .delete-btn {
+    background: #0056b3;
+    transform: scale(1.05);
 }
 
 .task-text {
     flex: 1;
     user-select: none;
+    font-weight: 500;
+    transition: all 0.2s ease;
 }
 
 .task-text.completed {
     text-decoration: line-through;
     color: #6c757d;
+    opacity: 0.7;
+}
+
+.task-item:focus .task-text {
+    font-weight: 600;
 }
 
 .delete-btn {
@@ -101,16 +125,53 @@ h1 {
     padding: 5px 10px;
     border-radius: 4px;
     cursor: pointer;
-    transition: background-color 0.2s ease;
+    transition: all 0.2s ease;
+    font-size: 12px;
+    font-weight: 500;
 }
 
 .delete-btn:hover {
     background: #c82333;
+    transform: scale(1.05);
 }
 
 .delete-btn:focus {
     outline: 2px solid #721c24;
     outline-offset: 2px;
+}
+
+/* Enhanced focus indicators for keyboard navigation */
+.task-item[tabindex="0"]:focus {
+    box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.25);
+}
+
+/* Keyboard navigation helper text */
+.task-item:focus::after {
+    content: 'Use ↑↓ arrows to navigate, Enter/Space to toggle, Delete to remove';
+    position: absolute;
+    bottom: -25px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.8);
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+    z-index: 10;
+    opacity: 0;
+    animation: fadeInHelper 0.3s ease-in-out 0.5s forwards;
+}
+
+@keyframes fadeInHelper {
+    to { opacity: 1; }
+}
+
+/* Hide helper on small screens */
+@media (max-width: 768px) {
+    .task-item:focus::after {
+        display: none;
+    }
 }
 
 /* Screen reader only text for accessibility */
@@ -150,4 +211,33 @@ h1 {
     font-size: 1.1em;
     color: #007bff;
     font-weight: bold;
+}
+
+/* High contrast mode support */
+@media (prefers-contrast: high) {
+    .task-item:focus {
+        outline: 4px solid currentColor;
+        background-color: highlight;
+        color: highlightText;
+    }
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+    .task-item {
+        transition: none;
+    }
+    
+    .delete-btn {
+        transition: none;
+    }
+    
+    .task-text {
+        transition: none;
+    }
+    
+    .task-item:focus::after {
+        animation: none;
+        opacity: 1;
+    }
 }
