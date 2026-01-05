@@ -152,6 +152,150 @@ h1 {
     font-weight: bold;
 }
 
+/* Plant Care Notifications */
+.care-notifications {
+    margin-bottom: 20px;
+}
+
+.care-notification {
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    animation: slideInDown 0.3s ease-out;
+    position: relative;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.care-notification.critical {
+    background: #fee;
+    border: 2px solid #dc3545;
+    color: #721c24;
+}
+
+.care-notification.urgent {
+    background: #fff3cd;
+    border: 2px solid #ffc107;
+    color: #856404;
+}
+
+.care-notification.normal {
+    background: #d1ecf1;
+    border: 2px solid #17a2b8;
+    color: #0c5460;
+}
+
+.notification-icon {
+    font-size: 2em;
+    line-height: 1;
+    margin-top: 2px;
+}
+
+.notification-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.notification-title {
+    font-weight: bold;
+    margin-bottom: 8px;
+    font-size: 1.1em;
+}
+
+.plant-care-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.plant-care-item {
+    margin-bottom: 6px;
+    padding-left: 16px;
+    position: relative;
+}
+
+.plant-care-item:before {
+    content: '🌱';
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.plant-name {
+    font-weight: 600;
+    color: #2d5016;
+}
+
+.care-details {
+    font-size: 0.95em;
+    opacity: 0.9;
+    margin-top: 2px;
+}
+
+.dismiss-btn {
+    background: none;
+    border: none;
+    font-size: 1.2em;
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 50%;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.2s;
+    color: currentColor;
+    opacity: 0.7;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+}
+
+.dismiss-btn:hover {
+    opacity: 1;
+    background: rgba(0, 0, 0, 0.1);
+}
+
+.dismiss-btn:focus {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.overdue-days {
+    font-weight: 600;
+    color: #dc3545;
+}
+
+.due-today {
+    font-weight: 600;
+    color: #856404;
+}
+
+.due-soon {
+    font-weight: 500;
+    color: #0c5460;
+}
+
+@keyframes slideInDown {
+    from {
+        transform: translateY(-20px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.notification-content .time-info {
+    font-size: 0.85em;
+    font-style: italic;
+    margin-top: 4px;
+}
+
 /* Gamification Styles */
 .gamification-header {
     margin: 20px 0;
@@ -554,6 +698,22 @@ h1 {
         max-width: 90%;
         right: 5%;
         bottom: 10px;
+    }
+
+    .care-notification {
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .notification-icon {
+        font-size: 1.5em;
+        align-self: flex-start;
+    }
+
+    .dismiss-btn {
+        position: static;
+        align-self: flex-end;
+        margin-top: 8px;
     }
 }
 
