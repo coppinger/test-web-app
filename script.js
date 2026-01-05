@@ -19,8 +19,20 @@ function renderTasks() {
     if (tasks.length === 0) {
         const li = document.createElement('li');
         li.className = 'empty-state';
-        li.textContent = 'No tasks yet. Add a task above.';
         li.setAttribute('aria-label', 'No tasks in list');
+        
+        const content = `
+            <div class="empty-state-icon">✨</div>
+            <h3>Ready to Get Things Done?</h3>
+            <div class="empty-state-tips">
+                <p><strong>💡 Pro tip:</strong> Start with your most important task</p>
+                <p><strong>⌨️ Quick add:</strong> Type above and press Enter</p>
+                <p><strong>🎯 Stay focused:</strong> Break big tasks into smaller ones</p>
+            </div>
+            <p class="empty-state-encouragement">Your productivity journey starts here! 🚀</p>
+        `;
+        
+        li.innerHTML = content;
         taskList.appendChild(li);
     } else {
         tasks.forEach((task, index) => {
