@@ -610,3 +610,107 @@ taskInput.addEventListener('keydown', (e) => {
 });
 
 renderTasks();
+
+// Tab Navigation System
+let activeTab = 'tasks';
+
+function initTabNavigation() {
+    const tasksTab = document.getElementById('tasksTab');
+    const plantsTab = document.getElementById('plantsTab');
+    const tasksPanel = document.getElementById('tasksPanel');
+    const plantsPanel = document.getElementById('plantsPanel');
+
+    // Tab click handlers
+    tasksTab.addEventListener('click', () => switchTab('tasks'));
+    plantsTab.addEventListener('click', () => switchTab('plants'));
+
+    // Keyboard navigation for tabs
+    document.querySelector('.tab-navigation').addEventListener('keydown', handleTabKeydown);
+}
+
+function switchTab(tabName) {
+    const tasksTab = document.getElementById('tasksTab');
+    const plantsTab = document.getElementById('plantsTab');
+    const tasksPanel = document.getElementById('tasksPanel');
+    const plantsPanel = document.getElementById('plantsPanel');
+
+    // Update active tab
+    activeTab = tabName;
+
+    if (tabName === 'tasks') {
+        // Activate tasks tab
+        tasksTab.classList.add('active');
+        plantsTab.classList.remove('active');
+        tasksTab.setAttribute('aria-selected', 'true');
+        plantsTab.setAttribute('aria-selected', 'false');
+        tasksTab.setAttribute('tabindex', '0');
+        plantsTab.setAttribute('tabindex', '-1');
+
+        // Show tasks panel
+        tasksPanel.classList.add('active');
+        plantsPanel.classList.remove('active');
+        tasksPanel.removeAttribute('hidden');
+        plantsPanel.setAttribute('hidden', '');
+
+        // Focus task input for productivity
+        taskInput.focus();
+    } else if (tabName === 'plants') {
+        // Activate plants tab
+        plantsTab.classList.add('active');
+        tasksTab.classList.remove('active');
+        plantsTab.setAttribute('aria-selected', 'true');
+        tasksTab.setAttribute('aria-selected', 'false');
+        plantsTab.setAttribute('tabindex', '0');
+        tasksTab.setAttribute('tabindex', '-1');
+
+        // Show plants panel
+        plantsPanel.classList.add('active');
+        tasksPanel.classList.remove('active');
+        plantsPanel.removeAttribute('hidden');
+        tasksPanel.setAttribute('hidden', '');
+    }
+}
+
+function handleTabKeydown(e) {
+    const tabs = [document.getElementById('tasksTab'), document.getElementById('plantsTab')];
+    const currentIndex = tabs.findIndex(tab => tab === document.activeElement);
+
+    switch (e.key) {
+        case 'ArrowLeft':
+            e.preventDefault();
+            const prevIndex = currentIndex > 0 ? currentIndex - 1 : tabs.length - 1;
+            tabs[prevIndex].focus();
+            break;
+        case 'ArrowRight':
+            e.preventDefault();
+            const nextIndex = currentIndex < tabs.length - 1 ? currentIndex + 1 : 0;
+            tabs[nextIndex].focus();
+            break;
+        case 'Enter':
+        case ' ':
+            e.preventDefault();
+            const activeTabElement = document.activeElement;
+            if (activeTabElement.id === 'tasksTab') {
+                switchTab('tasks');
+            } else if (activeTabElement.id === 'plantsTab') {
+                switchTab('plants');
+            }
+            break;
+        case 'Home':
+            e.preventDefault();
+            tabs[0].focus();
+            break;
+        case 'End':
+            e.preventDefault();
+            tabs[tabs.length - 1].focus();
+            break;
+    }
+}
+
+// Initialize tab navigation when DOM is loaded
+document.addEventListener('DOMContentLoaded', () => {
+    initTabNavigation();
+});
+
+// Initialize tab navigation immediately for existing load
+initTabNavigation();
