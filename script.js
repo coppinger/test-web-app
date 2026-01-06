@@ -281,8 +281,11 @@ function renderTasks() {
         tasks.forEach((task, index) => {
             const li = document.createElement('li');
             li.className = 'task-item';
+            li.setAttribute('tabindex', '0');
+            li.setAttribute('data-task-index', index);
             if (task.completed) li.classList.add('completed');
             li.setAttribute('role', 'listitem');
+            li.setAttribute('aria-label', `Task: ${task.text}, ${task.completed ? 'completed' : 'not completed'}`);
 
             // Checkbox for completion toggle
             const checkbox = document.createElement('input');
@@ -396,6 +399,11 @@ function toggleTask(index) {
 
     localStorage.setItem('tasks', JSON.stringify(tasks));
     renderTasks();
+}
+
+function toggleTaskByKeyboard(taskElement) {
+    const index = parseInt(taskElement.getAttribute('data-task-index'));
+    toggleTask(index);
 }
 
 // UI Rendering Functions
@@ -574,9 +582,17 @@ function toggleAchievementsPanel() {
 
 // Handle global keyboard navigation
 document.addEventListener('keydown', (e) => {
-    if (e.target === taskInput || e.target === addBtn) return;
+    // Don't process keyboard shortcuts when typing in input fields
+    if (e.target === taskInput || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
     
     const taskItems = document.querySelectorAll('.task-item');
+    
+    // Handle 'c' key for task completion toggle
+    if (e.key.toLowerCase() === 'c' && document.activeElement && document.activeElement.classList.contains('task-item')) {
+        e.preventDefault();
+        toggleTaskByKeyboard(document.activeElement);
+        return;
+    }
     
     if (e.key === 'Tab' && !e.shiftKey && taskItems.length > 0) {
         if (document.activeElement !== taskItems[taskItems.length - 1]) return;
