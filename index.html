@@ -8,14 +8,42 @@
 </head>
 <body>
     <div class="container">
+        <div id="care-notifications" class="care-notifications" aria-live="polite" role="alert"></div>
         <h1>Task Master</h1>
-        <div class="add-task">
-            <label for="taskInput" class="sr-only">New task</label>
-            <input type="text" id="taskInput" aria-label="Enter a new task" placeholder="Enter a new task...">
-            <button id="addBtn" aria-describedby="taskInput">Add Task</button>
+        
+        <div class="tab-navigation" role="tablist">
+            <button id="tasksTab" class="tab-button active" role="tab" aria-selected="true" aria-controls="tasksPanel" tabindex="0">
+                Tasks
+            </button>
+            <button id="plantsTab" class="tab-button" role="tab" aria-selected="false" aria-controls="plantsPanel" tabindex="-1">
+                Plants
+            </button>
         </div>
-        <div id="announcements" aria-live="polite" aria-atomic="true" class="sr-only"></div>
-        <ul id="taskList" role="list" aria-label="Task list"></ul>
+
+        <div id="tasksPanel" class="tab-panel active" role="tabpanel" aria-labelledby="tasksTab">
+            <div class="add-task">
+                <label for="taskInput" class="sr-only">New task</label>
+                <input type="text" id="taskInput" aria-label="Enter a new task" placeholder="Enter a new task...">
+                <button id="addBtn" aria-describedby="taskInput">Add Task</button>
+            </div>
+            <div id="announcements" aria-live="polite" aria-atomic="true" class="sr-only"></div>
+            <ul id="taskList" role="list" aria-label="Task list"></ul>
+        </div>
+
+        <div id="plantsPanel" class="tab-panel" role="tabpanel" aria-labelledby="plantsTab" hidden>
+            <div class="plants-placeholder">
+                <h2>🌱 Plant Tracking</h2>
+                <p>Keep track of your plants and their care schedules.</p>
+                <div class="placeholder-content">
+                    <div class="plant-card">
+                        <div class="plant-icon">🪴</div>
+                        <h3>Your First Plant</h3>
+                        <p>Add plants to track watering, fertilizing, and growth progress.</p>
+                    </div>
+                    <button class="placeholder-btn" disabled>Coming Soon</button>
+                </div>
+            </div>
+        </div>
     </div>
     <script src="script.js"></script>
 </body>
