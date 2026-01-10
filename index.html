@@ -48,6 +48,22 @@
             </div>
         </div>
     </div>
+
+    <div class="center-button-wrapper">
+        <button class="paper-button">Click Me</button>
+    </div>
+
+    <!-- SVG filter for paper texture -->
+    <svg style="position: absolute; width: 0; height: 0;">
+        <filter id="paper-texture">
+            <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="5" result="noise"/>
+            <feDiffuseLighting in="noise" lighting-color="#fff" surfaceScale="2" result="light">
+                <feDistantLight azimuth="45" elevation="60"/>
+            </feDiffuseLighting>
+            <feBlend in="SourceGraphic" in2="light" mode="multiply"/>
+        </filter>
+    </svg>
+
     <script src="script.js"></script>
 </body>
 </html>
